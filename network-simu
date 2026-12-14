@@ -1,0 +1,3493 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Network Cabling Simulator — WebAR เพื่อการเรียนรู้ระบบเครือข่าย</title>
+
+  <!-- โหลดฟอนต์ภาษาไทย Prompt ที่สะอาดตาและทันสมัย -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- โหลด Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- โหลด Three.js สำหรับระบบ 3D Spatial AR และการวางวัตถุบนพื้นผิวจริง -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#F0F9FF',
+              100: '#E0F2FE',
+              200: '#BAE6FD',
+              400: '#38BDF8',
+              500: '#0EA5E9',
+              600: '#0284C7',
+              700: '#0369A1',
+              900: '#0F172A',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* ==========================================================================
+       1. Base Styles & Typography
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: 'Prompt', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+      overflow: hidden;
+    }
+
+    /* ==========================================================================
+       2. Glassmorphism UI System (สไตล์ Minimal White โปร่งแสง)
+       ========================================================================== */
+    .glass {
+      background: rgba(255, 255, 255, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .glass-strong {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .glass-pill {
+      background: rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    }
+
+    /* ปุ่มสไตล์ Minimal พร้อมเอฟเฟกต์กดนุ่มนวล */
+    .btn-primary {
+      background: linear-gradient(135deg, #0EA5E9 0%, #2563EB 100%);
+      color: #FFFFFF;
+      box-shadow: 0 8px 20px -4px rgba(37, 99, 235, 0.38), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: 0 12px 24px -4px rgba(37, 99, 235, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+      transform: translateY(-1px);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .btn-glass {
+      transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .btn-glass:hover {
+      background: rgba(255, 255, 255, 0.95);
+    }
+
+    .btn-glass:active {
+      transform: scale(0.95);
+    }
+
+    /* ==========================================================================
+       3. Virtual Lab Mode Background (พื้นหลังสตูดิโอมินิมอล 3 มิติ)
+       ========================================================================== */
+    .virtual-lab-studio {
+      background:
+        radial-gradient(circle at 50% 25%, rgba(224, 242, 254, 0.75) 0%, rgba(248, 250, 252, 0.92) 55%, #EFF6FF 100%);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* ตารางพื้นแบบ Perspective จำลองพื้นผิว AR */
+    .ar-floor-grid {
+      position: absolute;
+      inset: 0;
+      top: 42%;
+      background-image:
+        linear-gradient(to right, rgba(14, 165, 233, 0.11) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(14, 165, 233, 0.11) 1px, transparent 1px);
+      background-size: 46px 46px;
+      transform: perspective(520px) rotateX(62deg) scale(1.65);
+      transform-origin: center top;
+      mask-image: radial-gradient(ellipse 75% 70% at 50% 35%, rgba(0,0,0,0.85) 10%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 35%, rgba(0,0,0,0.85) 10%, transparent 80%);
+      pointer-events: none;
+    }
+
+    /* กรอบมุม AR Scanner จางๆ */
+    .ar-corner {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-color: rgba(14, 165, 233, 0.45);
+      pointer-events: none;
+    }
+
+    /* ==========================================================================
+       3.5 3D Spatial AR Canvas & 3D-Tracked Floating Labels
+       ========================================================================== */
+    #ar-three-container canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    .ar-3d-tag {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      will-change: left, top, opacity;
+      transition: opacity 0.2s ease;
+    }
+
+    .ar-3d-port-btn {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      will-change: left, top, transform;
+    }
+
+    .ar-3d-center-tag {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      will-change: left, top, opacity;
+    }
+
+    /* ==========================================================================
+       4. Animations (การลอยของอุปกรณ์ AR, พอร์ตเรืองแสง, แพ็กเก็ตข้อมูล)
+       ========================================================================== */
+    @keyframes arFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+
+    .ar-device-float {
+      animation: arFloat 4.6s ease-in-out infinite;
+    }
+
+    .ar-device-float-delayed {
+      animation: arFloat 4.6s ease-in-out 1.4s infinite;
+    }
+
+    @keyframes portPulse {
+      0% { transform: scale(1); opacity: 0.85; }
+      70% { transform: scale(1.75); opacity: 0; }
+      100% { transform: scale(1.75); opacity: 0; }
+    }
+
+    .port-halo::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 2.5px solid #0EA5E9;
+      animation: portPulse 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+      pointer-events: none;
+    }
+
+    .port-halo-active::after {
+      border-color: #2563EB;
+      animation-duration: 1.1s;
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .animate-pop {
+      animation: popIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* ==========================================================================
+       5. T568A & T568B Wire Stripe Patterns (ลายสีสายสัญญาณมาตรฐานจริง)
+       ========================================================================== */
+    .wire-white-green {
+      background: repeating-linear-gradient(135deg, #FFFFFF 0px, #FFFFFF 5px, #16A34A 5px, #16A34A 10px);
+    }
+    .wire-green { background-color: #16A34A; }
+
+    .wire-white-orange {
+      background: repeating-linear-gradient(135deg, #FFFFFF 0px, #FFFFFF 5px, #F97316 5px, #F97316 10px);
+    }
+    .wire-orange { background-color: #F97316; }
+
+    .wire-white-blue {
+      background: repeating-linear-gradient(135deg, #FFFFFF 0px, #FFFFFF 5px, #2563EB 5px, #2563EB 10px);
+    }
+    .wire-blue { background-color: #2563EB; }
+
+    .wire-white-brown {
+      background: repeating-linear-gradient(135deg, #FFFFFF 0px, #FFFFFF 5px, #92400E 5px, #92400E 10px);
+    }
+    .wire-brown { background-color: #92400E; }
+
+    /* Custom Scrollbar สำหรับหน้าบทเรียนและสรุปผล */
+    .clean-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .clean-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .clean-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    .clean-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.65);
+    }
+  </style>
+</head>
+
+<body class="antialiased selection:bg-sky-100 selection:text-sky-900">
+
+  <!-- กล่องแจ้งเตือน Toast แบบมินิมอลลอยด้านบน (ไม่ใช้ alert) -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 pointer-events-none w-[92%] max-w-md"></div>
+
+  <!-- ========================================================================
+       SCREEN 1: หน้าแรก (HOME SCREEN)
+       ======================================================================== -->
+  <section id="screen-home" class="relative w-full h-[100dvh] virtual-lab-studio flex flex-col overflow-y-auto clean-scroll">
+    <div class="ar-floor-grid"></div>
+    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[90%] h-72 bg-sky-200/35 blur-3xl rounded-full pointer-events-none"></div>
+
+    <!-- แถบด้านบน: สถานะ WebAR + ปุ่มเปิด/ปิดเสียงมุมขวาบน -->
+    <header class="relative z-10 w-full max-w-4xl mx-auto px-5 pt-5 flex items-center justify-between">
+      <div class="glass-pill px-3.5 py-1.5 rounded-full flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-sky-500 animate-pulse"></span>
+        <span class="text-xs font-medium text-slate-600">3D Spatial WebAR Lab</span>
+      </div>
+
+      <button type="button" onclick="toggleAudioMute()" aria-label="เปิดหรือปิดเสียง"
+        class="audio-toggle-btn glass-pill btn-glass w-10 h-10 rounded-2xl flex items-center justify-center text-slate-700">
+      </button>
+    </header>
+
+    <!-- เนื้อหากลางหน้าแรก -->
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center px-5 py-6 max-w-xl mx-auto w-full text-center">
+      <div class="glass-strong rounded-[34px] p-7 sm:p-9 w-full animate-pop">
+        <!-- ไอคอนสัญลักษณ์ระบบเครือข่าย 3 มิติมินิมอล -->
+        <div class="w-20 h-20 mx-auto rounded-3xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-xl shadow-sky-500/25 mb-5">
+          <svg class="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" />
+          </svg>
+        </div>
+
+        <span class="inline-block px-3.5 py-1 rounded-full text-[11px] font-semibold tracking-wide bg-sky-50 text-sky-700 border border-sky-100 mb-3">
+          เกม AR เพื่อการเรียนรู้ระบบเครือข่าย
+        </span>
+
+        <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-snug">
+          Network Cabling<br />
+          <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-500 to-blue-600">Simulator</span>
+        </h1>
+
+        <p class="text-xs sm:text-sm text-slate-500 mt-3 leading-relaxed max-w-md mx-auto">
+          ฝึกเลือกและเชื่อมต่อสายสัญญาณเครือข่าย 3 มิติบนพื้นผิว AR จริง ผ่านภารกิจจำลอง 4 ด่าน พร้อมเสียงเอฟเฟกต์นุ่มนวลและบทเรียนครบถ้วน
+        </p>
+
+        <!-- คุณสมบัติย่อ 3 รายการ -->
+        <div class="grid grid-cols-3 gap-2 mt-6 mb-7">
+          <div class="rounded-2xl bg-slate-50/90 border border-slate-100 p-2.5">
+            <div class="text-base font-bold text-sky-600">4 ด่าน</div>
+            <div class="text-[10px] text-slate-500">ภารกิจจำลองจริง</div>
+          </div>
+          <div class="rounded-2xl bg-slate-50/90 border border-slate-100 p-2.5">
+            <div class="text-base font-bold text-blue-600">3D AR</div>
+            <div class="text-[10px] text-slate-500">วางบนพื้นผิวจริง</div>
+          </div>
+          <div class="rounded-2xl bg-slate-50/90 border border-slate-100 p-2.5">
+            <div class="text-base font-bold text-cyan-600">4 บทเรียน</div>
+            <div class="text-[10px] text-slate-500">UTP · Fiber · Coax</div>
+          </div>
+        </div>
+
+        <!-- ปุ่มเริ่มเกม AR และปุ่มบทเรียน -->
+        <div class="flex flex-col sm:flex-row gap-3">
+          <button type="button" onclick="startARGame()"
+            class="btn-primary flex-1 py-3.5 px-6 rounded-2xl font-semibold text-sm sm:text-base flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>เริ่มเกม AR</span>
+          </button>
+
+          <button type="button" onclick="openLessonsModal()"
+            class="glass btn-glass sm:w-44 py-3.5 px-6 rounded-2xl font-semibold text-slate-700 text-sm sm:text-base flex items-center justify-center gap-2">
+            <svg class="w-5 h-5 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+            <span>บทเรียน</span>
+          </button>
+        </div>
+      </div>
+
+      <p class="mt-5 text-[11px] text-slate-400">
+        รองรับทั้งกล้อง AR จริงและโหมดจำลองพื้นหลังอัตโนมัติ (Virtual Lab Mode)
+      </p>
+    </main>
+  </section>
+
+  <!-- ========================================================================
+       SCREEN 2: หน้าเล่นเกม AR 3 มิติ (3D SPATIAL AR VIEW)
+       ======================================================================== -->
+  <section id="screen-game" class="hidden relative w-full h-[100dvh] overflow-hidden bg-slate-50">
+
+    <!-- ชั้นที่ 0: กล้องจริง WebRTC (เพิ่ม webkit-playsinline สำหรับ iPadOS Safari) -->
+    <video id="ar-camera-video" autoplay playsinline webkit-playsinline muted
+      class="hidden absolute inset-0 w-full h-full object-cover z-0"></video>
+
+    <!-- ชั้นที่ 0: ภาพพื้นผิวจริงแบบ Photo AR (ทางเลือกสำรองบน iPad หาก WebRTC ถูกบล็อกใน iframe) -->
+    <img id="ar-photo-bg" alt="พื้นผิวจริงสำหรับ AR"
+      class="hidden absolute inset-0 w-full h-full object-cover z-0" />
+    <input type="file" id="photo-ar-input" accept="image/*" capture="environment" class="hidden" />
+
+    <!-- ชั้นที่ 0: โหมดจำลองพื้นหลัง (Virtual Lab Studio) -->
+    <div id="virtual-lab-bg" class="absolute inset-0 w-full h-full virtual-lab-studio z-0">
+      <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[85%] h-56 bg-sky-200/30 blur-3xl rounded-full pointer-events-none"></div>
+    </div>
+
+    <!-- ชั้นที่ 1: พื้นที่ Three.js 3D Spatial AR เต็มหน้าจอ (วัตถุ 3D + เงาบนพื้นผิวจริง + สาย 3D + คำตอบ 3D) -->
+    <div id="ar-three-container" class="absolute inset-0 w-full h-full z-10 touch-none cursor-grab active:cursor-grabbing"></div>
+
+    <!-- ชั้นที่ 2: ป้ายชื่ออุปกรณ์ พอร์ตเชื่อมต่อ และป้ายคำตอบ 3D ที่ติดตามพิกัดโมเดล 3 มิติแบบ Real-time -->
+    <div id="ar-3d-overlay" class="absolute inset-0 w-full h-full z-20 pointer-events-none overflow-hidden">
+      <!-- ป้ายชื่ออุปกรณ์ฝั่งซ้าย (3D Projected) -->
+      <div id="tag-device-left" class="ar-3d-tag hidden glass-pill px-2.5 py-1 rounded-xl text-center pointer-events-none">
+        <div class="flex items-center justify-center gap-1.5">
+          <span id="led-left" class="w-2 h-2 rounded-full bg-slate-300 transition-all duration-300"></span>
+          <span id="device-left-name" class="text-[11px] font-semibold text-slate-800 whitespace-nowrap">PC เครื่องทำงาน</span>
+        </div>
+        <div id="device-left-sub" class="text-[9px] text-slate-500 whitespace-nowrap">พอร์ต RJ45 LAN</div>
+      </div>
+
+      <!-- ป้ายชื่ออุปกรณ์ฝั่งขวา (3D Projected) -->
+      <div id="tag-device-right" class="ar-3d-tag hidden glass-pill px-2.5 py-1 rounded-xl text-center pointer-events-none">
+        <div class="flex items-center justify-center gap-1.5">
+          <span id="led-right" class="w-2 h-2 rounded-full bg-slate-300 transition-all duration-300"></span>
+          <span id="device-right-name" class="text-[11px] font-semibold text-slate-800 whitespace-nowrap">Network Switch</span>
+        </div>
+        <div id="device-right-sub" class="text-[9px] text-slate-500 whitespace-nowrap">พอร์ต RJ45 24-Port</div>
+      </div>
+
+      <!-- จุดแตะพอร์ต 3D ฝั่งซ้าย (ติดตามตำแหน่งพอร์ต 3D จริงบนตัวเครื่อง) -->
+      <button type="button" id="port-left" data-port="left" aria-label="พอร์ตอุปกรณ์ฝั่งซ้าย"
+        class="ar-3d-port-btn hidden pointer-events-auto port-node w-9 h-9 rounded-full bg-white/90 border-2 border-slate-300 shadow-lg flex items-center justify-center cursor-pointer transition-colors duration-200">
+        <span class="port-inner w-3.5 h-3.5 rounded-full bg-slate-300 transition-colors duration-200"></span>
+      </button>
+
+      <!-- จุดแตะพอร์ต 3D ฝั่งขวา (ติดตามตำแหน่งพอร์ต 3D จริงบนตัวเครื่อง) -->
+      <button type="button" id="port-right" data-port="right" aria-label="พอร์ตอุปกรณ์ฝั่งขวา"
+        class="ar-3d-port-btn hidden pointer-events-auto port-node w-9 h-9 rounded-full bg-white/90 border-2 border-slate-300 shadow-lg flex items-center justify-center cursor-pointer transition-colors duration-200">
+        <span class="port-inner w-3.5 h-3.5 rounded-full bg-slate-300 transition-colors duration-200"></span>
+      </button>
+
+      <!-- ป้ายคำตอบ / ถอดสายที่ลอยเหนือสาย 3D บนพื้นผิว AR -->
+      <div id="tag-3d-answer" class="ar-3d-center-tag hidden pointer-events-none">
+        <div id="tag-3d-answer-inner" class="glass-strong px-3.5 py-1.5 rounded-2xl text-xs font-bold flex items-center gap-2 shadow-lg whitespace-nowrap"></div>
+      </div>
+
+      <button type="button" id="btn-unplug-cable" onclick="unplugCable()"
+        class="ar-3d-center-tag hidden pointer-events-auto glass-strong btn-glass px-3 py-1.5 rounded-full text-[11px] font-medium text-slate-600 hover:text-rose-600 flex items-center gap-1.5 shadow-md whitespace-nowrap">
+        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+        <span id="connected-cable-badge-name">ถอดสาย</span>
+      </button>
+    </div>
+
+    <!-- กรอบเล็ง AR จางๆ บนหน้าจอ -->
+    <div class="pointer-events-none absolute inset-4 sm:inset-6 z-[15]">
+      <div class="ar-corner top-0 left-0 border-t-2 border-l-2 rounded-tl-xl"></div>
+      <div class="ar-corner top-0 right-0 border-t-2 border-r-2 rounded-tr-xl"></div>
+      <div class="ar-corner bottom-0 left-0 border-b-2 border-l-2 rounded-bl-xl"></div>
+      <div class="ar-corner bottom-0 right-0 border-b-2 border-r-2 rounded-br-xl"></div>
+    </div>
+
+    <!-- โครงสร้าง HUD ด้านบนและด้านล่าง (ปล่อยตรงกลางโปร่งให้สัมผัสพื้นผิว 3D ได้โดยตรง) -->
+    <div class="relative z-30 w-full h-full flex flex-col justify-between p-3 sm:p-4 max-w-5xl mx-auto pointer-events-none">
+
+      <!-- ==================================================
+           TOP HUD: แถบควบคุมและแถบโจทย์ด้านบน
+           ================================================== -->
+      <header class="w-full flex flex-col gap-2 shrink-0 pointer-events-auto">
+        <!-- แถวบนสุด: ปุ่มกลับ, สถานะด่าน/คะแนน, ย้ายจุดวางพื้นผิว, ไจโร, บทเรียน, สลับกล้อง, เปิดปิดเสียง -->
+        <div class="flex items-center justify-between gap-1.5 sm:gap-2">
+          <!-- ฝั่งซ้าย: กลับหน้าหลัก + เลขด่าน + คะแนน -->
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <button type="button" onclick="returnHome()" title="กลับหน้าหลัก"
+              class="glass-pill btn-glass w-10 h-10 rounded-2xl flex items-center justify-center text-slate-600">
+              <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+              </svg>
+            </button>
+
+            <div class="glass-pill px-3 py-1.5 rounded-2xl flex items-center gap-2">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                <span id="hud-level-badge" class="text-xs sm:text-sm font-semibold text-slate-800">ด่าน 1/4</span>
+              </div>
+              <div class="h-3.5 w-[1px] bg-slate-200"></div>
+              <div class="flex items-center gap-1">
+                <span class="text-[11px] text-slate-500 hidden sm:inline">คะแนน</span>
+                <span id="hud-score" class="text-xs sm:text-sm font-bold text-blue-600">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- ฝั่งขวา: ย้ายตำแหน่งบนพื้น AR, ไจโรสโคป, บทเรียน, สลับโหมดกล้อง/จำลอง, ปุ่มเสียง -->
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btn-reposition-ar" onclick="enterPlacementMode()" title="สแกนและวางตำแหน่งใหม่บนพื้นผิว AR"
+              class="hidden glass-pill btn-glass h-10 px-2.5 sm:px-3 rounded-2xl flex items-center gap-1.5 text-slate-700 text-xs font-medium">
+              <svg class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span class="hidden md:inline">ย้ายจุดวาง</span>
+            </button>
+
+            <button type="button" id="btn-toggle-gyro" onclick="toggleGyroTracking()" title="เปิด/ปิดการขยับกล้องตามเซนเซอร์มือถือ (Gyroscope)"
+              class="glass-pill btn-glass h-10 px-2.5 rounded-2xl flex items-center gap-1 text-slate-600 text-xs font-medium">
+              <svg class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span id="gyro-status-label" class="hidden lg:inline">3D Gyro</span>
+            </button>
+
+            <button type="button" onclick="openLessonsModal()" title="เปิดบทเรียน"
+              class="glass-pill btn-glass h-10 px-2.5 sm:px-3 rounded-2xl flex items-center gap-1.5 text-slate-700 text-xs sm:text-sm font-medium">
+              <svg class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+              </svg>
+              <span class="hidden sm:inline">บทเรียน</span>
+            </button>
+
+            <button type="button" id="btn-toggle-camera" onclick="toggleCameraMode()" title="สลับโหมดกล้อง AR / พื้นหลังจำลอง"
+              class="glass-pill btn-glass h-10 px-2.5 sm:px-3 rounded-2xl flex items-center gap-1.5 text-slate-700 text-xs sm:text-sm font-medium">
+              <span id="camera-mode-icon"></span>
+              <span id="camera-mode-label" class="hidden md:inline">โหมดจำลอง</span>
+            </button>
+
+            <button type="button" onclick="toggleAudioMute()" aria-label="เปิดหรือปิดเสียง"
+              class="audio-toggle-btn glass-pill btn-glass w-10 h-10 rounded-2xl flex items-center justify-center text-slate-700">
+            </button>
+          </div>
+        </div>
+
+        <!-- การ์ดโจทย์ภารกิจ -->
+        <div class="glass rounded-2xl px-3.5 py-2.5 flex items-start sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-2.5">
+            <div class="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 font-bold text-sm" id="mission-number-icon">
+              1
+            </div>
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5 mb-0.5">
+                <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-600">ภารกิจ AR 3 มิติ</span>
+                <span id="mission-tag" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">ระยะ 15 เมตร</span>
+                <span id="ar-env-text" class="text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 hidden sm:inline">15 เมตร • ภายในห้องทำงาน</span>
+              </div>
+              <p id="mission-text" class="text-xs sm:text-sm md:text-base font-medium text-slate-800 leading-snug">
+                เชื่อมต่อ PC เข้ากับ Switch ภายในห้องทำงาน ระยะห่าง 15 เมตร
+              </p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- ==================================================
+           CENTER GUIDE: ข้อความแนะนำการโต้ตอบลอยด้านบนพื้นที่ 3D
+           ================================================== -->
+      <div class="flex-1 relative flex flex-col items-center justify-between py-2 pointer-events-none">
+        <div id="stage-guide-pill" class="transition-all duration-300">
+          <div class="glass-pill px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-medium text-slate-700 flex items-center gap-2 shadow-sm">
+            <span id="guide-dot" class="w-2 h-2 rounded-full bg-sky-500"></span>
+            <span id="guide-text">เล็งกล้องไปที่พื้นหรือโต๊ะ แล้วแตะเพื่อวางอุปกรณ์ 3D</span>
+          </div>
+        </div>
+
+        <!-- แถบปุ่มวางวัตถุลงบนพื้นผิว AR (แสดงตอนโหมดสแกนพื้นผิว) -->
+        <div id="ar-placement-bar" class="pointer-events-auto mb-2 flex flex-col items-center gap-2 animate-pop">
+          <button type="button" onclick="confirmPlaceOnSurface()"
+            class="btn-primary px-6 py-3 rounded-2xl font-semibold text-sm flex items-center gap-2 shadow-lg">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            </svg>
+            <span>วางอุปกรณ์ 3D ลงบนพื้นผิวนี้</span>
+          </button>
+          <span class="glass-pill px-3 py-1 rounded-full text-[10px] text-slate-500">
+            ลากเพื่อปรับมุมกล้อง • แตะบนพื้นผิว AR เพื่อยึดตำแหน่ง
+          </span>
+        </div>
+      </div>
+
+      <!-- ==================================================
+           BOTTOM CONTROLS: การ์ดผลตรวจ, ปุ่มทดสอบสัญญาณ, แถบเลือกสาย 4 ชนิด
+           ================================================== -->
+      <footer id="game-bottom-dock" class="w-full flex flex-col gap-2 shrink-0 pointer-events-auto transition-all duration-300">
+
+        <!-- กล่องแสดงผลการตรวจคำตอบ (คำอธิบายเมื่อถูก / คำใบ้เมื่อผิด) -->
+        <div id="feedback-banner" class="hidden glass-strong rounded-2xl p-3.5 sm:p-4 animate-pop">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <div id="feedback-icon" class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"></div>
+              <div>
+                <div id="feedback-title" class="text-sm font-bold leading-snug"></div>
+                <p id="feedback-message" class="text-xs sm:text-sm text-slate-600 mt-0.5 leading-relaxed"></p>
+              </div>
+            </div>
+            <div id="feedback-actions" class="flex items-center justify-end gap-2 shrink-0"></div>
+          </div>
+        </div>
+
+        <!-- แถวปุ่มทดสอบสัญญาณ -->
+        <div id="test-action-bar" class="flex items-center justify-center">
+          <button type="button" id="btn-test-connection" onclick="testConnection()" disabled
+            class="btn-primary px-7 py-3 rounded-2xl font-semibold text-sm sm:text-base flex items-center justify-center gap-2 w-full sm:w-auto sm:min-w-[260px]">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            <span id="btn-test-text">ทดสอบสัญญาณ (Test Connection)</span>
+          </button>
+        </div>
+
+        <!-- แถบเลือกชนิดสายสัญญาณ 4 ชนิดด้านล่าง -->
+        <div class="glass rounded-3xl p-2 sm:p-2.5">
+          <div class="grid grid-cols-4 gap-1.5 sm:gap-2.5" id="cable-tray">
+            <!-- การ์ดสายสัญญาณจะถูกสร้างด้วย JavaScript -->
+          </div>
+        </div>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ========================================================================
+       SCREEN 3: หน้าสรุปผล (SUMMARY SCREEN)
+       ======================================================================== -->
+  <section id="screen-summary" class="hidden relative w-full h-[100dvh] virtual-lab-studio flex flex-col overflow-y-auto clean-scroll">
+    <div class="ar-floor-grid"></div>
+
+    <!-- แถบด้านบน -->
+    <header class="relative z-10 w-full max-w-4xl mx-auto px-5 pt-5 flex items-center justify-between">
+      <div class="glass-pill px-3.5 py-1.5 rounded-full text-xs font-medium text-slate-600">
+        สรุปผลการเรียนรู้
+      </div>
+      <button type="button" onclick="toggleAudioMute()" aria-label="เปิดหรือปิดเสียง"
+        class="audio-toggle-btn glass-pill btn-glass w-10 h-10 rounded-2xl flex items-center justify-center text-slate-700">
+      </button>
+    </header>
+
+    <main class="relative z-10 flex-1 flex flex-col items-center justify-center px-5 py-6 max-w-lg mx-auto w-full">
+      <div class="glass-strong rounded-[32px] p-6 sm:p-8 w-full text-center animate-pop">
+        <!-- ไอคอนถ้วยรางวัลมินิมอล -->
+        <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-white flex items-center justify-center shadow-lg shadow-sky-500/25 mb-4">
+          <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z" />
+          </svg>
+        </div>
+
+        <h2 class="text-2xl font-bold text-slate-900">ภารกิจสำเร็จครบทั้ง 4 ด่าน!</h2>
+        <p id="summary-rank-badge" class="inline-block mt-2 px-4 py-1 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+          ระดับความเชี่ยวชาญ: วิศวกรเครือข่ายระดับสูง
+        </p>
+
+        <!-- คะแนนรวม -->
+        <div class="my-6 py-4 px-5 rounded-2xl bg-slate-50/90 border border-slate-100 flex items-center justify-around">
+          <div>
+            <div class="text-xs text-slate-500">คะแนนรวม</div>
+            <div class="text-3xl font-bold text-blue-600 mt-0.5"><span id="summary-score">100</span><span class="text-base font-medium text-slate-400">/100</span></div>
+          </div>
+          <div class="h-10 w-[1px] bg-slate-200"></div>
+          <div>
+            <div class="text-xs text-slate-500">ผ่านครั้งแรก</div>
+            <div class="text-3xl font-bold text-emerald-600 mt-0.5"><span id="summary-first-try">4</span><span class="text-base font-medium text-slate-400">/4</span></div>
+          </div>
+        </div>
+
+        <!-- รายการสรุปแต่ละด่าน -->
+        <div id="summary-level-list" class="text-left space-y-2 mb-6">
+          <!-- เติมด้วย JS -->
+        </div>
+
+        <!-- ปุ่มเล่นใหม่ / ทบทวนบทเรียน -->
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button type="button" onclick="restartGame()"
+            class="btn-primary flex-1 py-3.5 px-5 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>เล่นใหม่อีกครั้ง</span>
+          </button>
+          <button type="button" onclick="openLessonsModal()"
+            class="glass btn-glass flex-1 py-3.5 px-5 rounded-2xl font-medium text-slate-700 text-sm flex items-center justify-center gap-2">
+            <span>ทบทวนบทเรียน</span>
+          </button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ========================================================================
+       MODAL: เมนูบทเรียน (LESSON MENU - 4 การ์ดมินิมอลครบถ้วน)
+       ======================================================================== -->
+  <div id="modal-lessons" class="hidden fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/25 backdrop-blur-md">
+    <div class="glass-strong w-full max-w-4xl max-h-[92dvh] rounded-[30px] flex flex-col overflow-hidden animate-pop">
+
+      <!-- ส่วนหัว Modal บทเรียน -->
+      <div class="px-5 sm:px-7 py-4 border-b border-slate-200/70 flex items-center justify-between bg-white/60">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-2xl bg-sky-50 border border-sky-100 text-sky-600 flex items-center justify-center">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-base sm:text-lg font-bold text-slate-900">บทเรียนสายสัญญาณเครือข่าย</h2>
+            <p class="text-xs text-slate-500">สรุปความรู้และมาตรฐานสายสัญญาณทั้ง 4 หัวข้อ</p>
+          </div>
+        </div>
+
+        <button type="button" onclick="closeLessonsModal()" aria-label="ปิดหน้าบทเรียน"
+          class="w-10 h-10 rounded-2xl bg-slate-100/80 hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition-colors">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- เนื้อหา 4 การ์ดมินิมอล (เลื่อนดูได้อย่างลื่นไหล) -->
+      <div class="flex-1 overflow-y-auto clean-scroll p-4 sm:p-6 space-y-5 bg-slate-50/50">
+
+        <!-- ================================================
+             การ์ดที่ 1: สาย UTP + แถบสีมาตรฐาน T568A และ T568B
+             ================================================ -->
+        <article class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/75 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 font-bold text-sm flex items-center justify-center">01</span>
+              <h3 class="text-base sm:text-lg font-bold text-slate-900">สาย UTP (Unshielded Twisted Pair)</h3>
+            </div>
+            <span class="text-xs font-medium px-3 py-1 rounded-full bg-sky-50 text-sky-700 border border-sky-100">ระยะสูงสุด 100 เมตร</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-5 text-xs sm:text-sm text-slate-600">
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+              <div class="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                สายตรง (Straight-through)
+              </div>
+              <p class="leading-relaxed">เข้าหัวมาตรฐาน <strong>T568B ทั้ง 2 ฝั่ง</strong> ใช้สำหรับเชื่อมต่ออุปกรณ์ <strong>ต่างชนิดกัน</strong> เช่น PC กับ Switch หรือ Switch กับ Router</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-100">
+              <div class="font-semibold text-slate-800 mb-1 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                สายไขว้ (Crossover)
+              </div>
+              <p class="leading-relaxed">เข้าหัว <strong>ฝั่งหนึ่ง T568A และอีกฝั่ง T568B</strong> ใช้สำหรับเชื่อมต่ออุปกรณ์ <strong>ชนิดเดียวกันรุ่นเก่า</strong> ที่ไม่มีระบบสลับขาอัตโนมัติ (Auto-MDIX) เช่น Switch กับ Switch รุ่นเก่า</p>
+            </div>
+          </div>
+
+          <!-- แถบสีจำลองมาตรฐาน T568A และ T568B -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- มาตรฐาน T568A -->
+            <div class="rounded-2xl border border-slate-200/80 p-3.5 bg-slate-50/60">
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs font-bold text-slate-800 tracking-wide">มาตรฐาน T568A</span>
+                <span class="text-[11px] text-slate-500">Pin 1 → Pin 8</span>
+              </div>
+              <div class="grid grid-cols-8 gap-1.5">
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-green"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">1</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-เขียว</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-green"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">2</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">เขียว</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-orange"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">3</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-ส้ม</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-blue"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">4</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">น้ำเงิน</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-blue"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">5</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-น้ำเงิน</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-orange"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">6</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ส้ม</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-brown"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">7</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-น้ำตาล</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-brown"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">8</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">น้ำตาล</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- มาตรฐาน T568B -->
+            <div class="rounded-2xl border border-slate-200/80 p-3.5 bg-slate-50/60">
+              <div class="flex items-center justify-between mb-2.5">
+                <span class="text-xs font-bold text-slate-800 tracking-wide">มาตรฐาน T568B</span>
+                <span class="text-[11px] text-slate-500">Pin 1 → Pin 8</span>
+              </div>
+              <div class="grid grid-cols-8 gap-1.5">
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-orange"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">1</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-ส้ม</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-orange"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">2</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ส้ม</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-green"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">3</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-เขียว</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-blue"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">4</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">น้ำเงิน</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-blue"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">5</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-น้ำเงิน</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-green"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">6</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">เขียว</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-white-brown"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">7</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">ขาว-น้ำตาล</span>
+                </div>
+                <div class="flex flex-col items-center">
+                  <div class="w-full h-10 rounded-lg border border-slate-300 wire-brown"></div>
+                  <span class="text-[10px] font-bold text-slate-700 mt-1">8</span>
+                  <span class="text-[9px] text-slate-500 text-center leading-tight">น้ำตาล</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <!-- การ์ดที่ 2 และ 3 จัดวางคู่กันบนจอใหญ่ -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <!-- ================================================
+               การ์ดที่ 2: สาย Fiber Optic
+               ================================================ -->
+          <article class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/75 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2.5 mb-3">
+                <span class="w-8 h-8 rounded-xl bg-cyan-100 text-cyan-700 font-bold text-sm flex items-center justify-center">02</span>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900">สาย Fiber Optic (ใยแก้วนำแสง)</h3>
+              </div>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-4">
+                ส่งข้อมูลด้วย <strong>สัญญาณแสง</strong> ผ่านเส้นใยแก้วขนาดเล็กมาก ให้ความเร็วสูงเป็นพิเศษ ไม่ถูกรบกวนจากคลื่นแม่เหล็กไฟฟ้า (EMI) และสามารถเดินสายได้ไกลหลายร้อยเมตรถึงหลายสิบกิโลเมตร เหมาะสำหรับการเชื่อมต่อระหว่างอาคารและโครงข่ายหลัก (Backbone)
+              </p>
+            </div>
+
+            <!-- ภาพตัดขวางจำลองโครงสร้าง Fiber Optic -->
+            <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3.5">
+              <svg viewBox="0 0 260 64" class="w-full h-14">
+                <!-- ปลอกนอก Jacket -->
+                <rect x="10" y="12" width="110" height="40" rx="6" fill="#06B6D4" />
+                <text x="65" y="36" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="600">ปลอกหุ้ม (Jacket)</text>
+                <!-- ชั้น Cladding -->
+                <rect x="120" y="18" width="68" height="28" rx="3" fill="#BAE6FD" />
+                <text x="154" y="35" text-anchor="middle" fill="#0369A1" font-size="9" font-weight="600">Cladding</text>
+                <!-- แกนแก้ว Core + แสง -->
+                <rect x="188" y="26" width="56" height="12" rx="6" fill="#E0F2FE" stroke="#0EA5E9" stroke-width="1.5" />
+                <line x1="194" y1="32" x2="250" y2="32" stroke="#0284C7" stroke-width="2.5" stroke-dasharray="5 3" stroke-linecap="round" />
+                <text x="218" y="18" text-anchor="middle" fill="#0284C7" font-size="9" font-weight="600">แกนใยแก้ว (Core)</text>
+              </svg>
+            </div>
+          </article>
+
+          <!-- ================================================
+               การ์ดที่ 3: สาย Coaxial
+               ================================================ -->
+          <article class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/75 shadow-sm flex flex-col justify-between">
+            <div>
+              <div class="flex items-center gap-2.5 mb-3">
+                <span class="w-8 h-8 rounded-xl bg-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center">03</span>
+                <h3 class="text-base sm:text-lg font-bold text-slate-900">สาย Coaxial (สายโคแอกเชียล)</h3>
+              </div>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed mb-4">
+                มี <strong>แกนทองแดงตรงกลาง</strong> หุ้มด้วยฉนวนและ <strong>ตาข่ายโลหะถัก</strong> เพื่อป้องกันสัญญาณรบกวนจากภายนอก นิยมใช้งานกับระบบอินเทอร์เน็ตเคเบิล (DOCSIS) เชื่อมต่อเข้าสู่ Cable Modem รวมถึงระบบกล้องวงจรปิด (CCTV) และเคเบิลทีวี
+              </p>
+            </div>
+
+            <!-- ภาพตัดขวางจำลองโครงสร้าง Coaxial -->
+            <div class="rounded-2xl bg-slate-50 border border-slate-100 p-3.5">
+              <svg viewBox="0 0 260 64" class="w-full h-14">
+                <!-- ปลอกนอกสีเข้ม -->
+                <rect x="10" y="12" width="88" height="40" rx="6" fill="#334155" />
+                <text x="54" y="36" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="600">ฉนวนนอก</text>
+                <!-- ตาข่ายโลหะถัก -->
+                <rect x="98" y="16" width="54" height="32" rx="2" fill="#94A3B8" />
+                <text x="125" y="35" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="600">ตาข่ายโลหะ</text>
+                <!-- ฉนวนโฟม -->
+                <rect x="152" y="21" width="46" height="22" rx="2" fill="#E2E8F0" stroke="#CBD5E1" />
+                <text x="175" y="35" text-anchor="middle" fill="#475569" font-size="9" font-weight="600">ฉนวนใน</text>
+                <!-- แกนทองแดง -->
+                <rect x="198" y="28" width="50" height="8" rx="4" fill="#D97706" />
+                <text x="223" y="18" text-anchor="middle" fill="#B45309" font-size="9" font-weight="600">แกนทองแดง</text>
+              </svg>
+            </div>
+          </article>
+        </div>
+
+        <!-- ================================================
+             การ์ดที่ 4: ตารางเปรียบเทียบสายสัญญาณ
+             ================================================ -->
+        <article class="bg-white rounded-3xl p-5 sm:p-6 border border-slate-200/75 shadow-sm">
+          <div class="flex items-center gap-2.5 mb-4">
+            <span class="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 font-bold text-sm flex items-center justify-center">04</span>
+            <h3 class="text-base sm:text-lg font-bold text-slate-900">ตารางเปรียบเทียบสายสัญญาณเครือข่าย</h3>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[520px]">
+              <thead>
+                <tr class="border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500 bg-slate-50/80">
+                  <th class="py-3 px-4 rounded-tl-xl font-semibold">ชนิดสายสัญญาณ</th>
+                  <th class="py-3 px-4 font-semibold">ความเร็ว</th>
+                  <th class="py-3 px-4 font-semibold">ระยะทางสูงสุด</th>
+                  <th class="py-3 px-4 rounded-tr-xl font-semibold">การใช้งานที่เหมาะสม</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-xs sm:text-sm text-slate-700">
+                <tr class="hover:bg-sky-50/40 transition-colors">
+                  <td class="py-3.5 px-4 font-semibold text-slate-900">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-500 mr-2"></span>UTP (สายคู่บิดเกลียว)
+                  </td>
+                  <td class="py-3.5 px-4 font-medium text-sky-700">1 - 10 Gbps</td>
+                  <td class="py-3.5 px-4">100 ม.</td>
+                  <td class="py-3.5 px-4 text-slate-600">เครือข่าย LAN ภายในห้องหรือสำนักงาน เชื่อมต่อ PC, Switch, Router</td>
+                </tr>
+                <tr class="hover:bg-cyan-50/40 transition-colors">
+                  <td class="py-3.5 px-4 font-semibold text-slate-900">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full bg-cyan-500 mr-2"></span>Fiber Optic (ใยแก้วนำแสง)
+                  </td>
+                  <td class="py-3.5 px-4 font-medium text-cyan-700">10 - 100+ Gbps</td>
+                  <td class="py-3.5 px-4">500 ม. - 40+ กม.</td>
+                  <td class="py-3.5 px-4 text-slate-600">เชื่อมระหว่างอาคาร, โครงข่ายหลัก (Backbone), พื้นที่ที่มีสัญญาณรบกวนสูง</td>
+                </tr>
+                <tr class="hover:bg-slate-50 transition-colors">
+                  <td class="py-3.5 px-4 font-semibold text-slate-900">
+                    <span class="inline-block w-2.5 h-2.5 rounded-full bg-slate-600 mr-2"></span>Coaxial (โคแอกเชียล)
+                  </td>
+                  <td class="py-3.5 px-4 font-medium text-slate-700">10 Mbps - 1+ Gbps</td>
+                  <td class="py-3.5 px-4">185 - 500 ม.</td>
+                  <td class="py-3.5 px-4 text-slate-600">อินเทอร์เน็ตเคเบิล (DOCSIS) เข้า Cable Modem, กล้อง CCTV, เคเบิลทีวี</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+
+      <!-- ส่วนท้าย Modal บทเรียน -->
+      <div class="px-5 py-3.5 border-t border-slate-200/70 bg-white/70 flex justify-end">
+        <button type="button" onclick="closeLessonsModal()"
+          class="btn-primary px-6 py-2.5 rounded-2xl text-sm font-semibold">
+          เข้าใจแล้ว กลับสู่หน้าจอ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       MODAL: แนะนำวิธีแก้ปัญหากล้องบน iPad Safari + โหมด Photo AR สำรอง
+       ======================================================================== -->
+  <div id="modal-camera-help" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30 backdrop-blur-md">
+    <div class="glass-strong w-full max-w-md rounded-[28px] p-5 sm:p-6 animate-pop">
+      <div class="flex items-start justify-between gap-3 mb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900">วิธีเปิดกล้องบน iPad Safari</h3>
+            <p class="text-[11px] text-slate-500">ตรวจสอบสาเหตุและการตั้งค่าสิทธิ์กล้อง</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeCameraHelpModal()" aria-label="ปิดหน้าต่าง"
+          class="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- แสดงสาเหตุที่ตรวจพบจริง -->
+      <div id="camera-error-reason" class="mb-4 p-3 rounded-2xl bg-amber-50/90 border border-amber-200/80 text-xs text-amber-900 leading-relaxed">
+        ไม่สามารถเข้าถึงกล้องสดได้
+      </div>
+
+      <!-- ขั้นตอนแก้ไขบน iPad Safari -->
+      <ol class="space-y-2 text-xs text-slate-600 mb-5 list-decimal list-inside leading-relaxed">
+        <li>แตะไอคอน <strong>กข / ตัวเลือกหน้าเว็บ</strong> ที่แถบ URL ด้านบนของ Safari → เลือก <strong>การตั้งค่าเว็บไซต์ (Website Settings)</strong> → เปลี่ยนกล้องเป็น <strong>อนุญาต (Allow)</strong></li>
+        <li>ตรวจสอบใน <strong>การตั้งค่า iPad (Settings) → Safari → กล้อง (Camera)</strong> ให้ตั้งเป็น <strong>ถาม</strong> หรือ <strong>อนุญาต</strong></li>
+        <li>หากเปิดผ่านหน้า Preview (iframe) บน iPadOS บางเวอร์ชันจะบล็อกกล้องสด สามารถใช้ปุ่ม <strong>ถ่ายภาพพื้นผิวจริง</strong> ด้านล่าง หรืออัปโหลดไฟล์ขึ้นเว็บ HTTPS (เช่น GitHub Pages / Netlify) แล้วเปิดบน Safari โดยตรง</li>
+      </ol>
+
+      <div class="flex flex-col gap-2">
+        <button type="button" onclick="retryCameraFromHelp()"
+          class="btn-primary w-full py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-semibold">
+          ลองเปิดกล้อง AR สดอีกครั้ง
+        </button>
+        <button type="button" onclick="triggerPhotoARCapture()"
+          class="glass btn-glass w-full py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-semibold text-sky-700 border border-sky-200">
+          ถ่ายภาพโต๊ะ/พื้นจริงด้วยกล้อง iPad (Photo AR)
+        </button>
+        <button type="button" onclick="closeCameraHelpModal()"
+          class="w-full py-2 px-4 rounded-xl text-xs font-medium text-slate-500 hover:text-slate-700">
+          ใช้โหมดจำลองพื้นหลัง 3 มิติต่อไป
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========================================================================
+       JAVASCRIPT ENGINE: Audio Synthesizer, WebRTC AR, Cable Simulator, Game Logic
+       ======================================================================== -->
+  <script>
+    'use strict';
+
+    /* ========================================================================
+       1. APPLE-STYLE WEB AUDIO API SOUND ENGINE (นุ่มนวล สบายหู ไม่ใช้ไฟล์เสียงภายนอก)
+       ======================================================================== */
+    const SoundEngine = (() => {
+      let audioCtx = null;
+      let isMuted = false;
+
+      /**
+       * สร้างหรือปลุก AudioContext เมื่อผู้ใช้มีปฏิสัมพันธ์ครั้งแรก
+       */
+      function ensureContext() {
+        try {
+          if (!audioCtx) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            audioCtx = new Ctx();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          return audioCtx;
+        } catch (err) {
+          console.warn('Web Audio API unavailable:', err);
+          return null;
+        }
+      }
+
+      /**
+       * สร้างโน้ตเสียงเดี่ยวด้วย Sine/Triangle + Low-pass Filter + ADSR Envelope ที่นุ่มนวล
+       */
+      function playTone({
+        type = 'sine',
+        freqStart = 440,
+        freqEnd = null,
+        duration = 0.08,
+        volume = 0.12,
+        attack = 0.006,
+        filterFreq = 1800,
+        delay = 0
+      }) {
+        if (isMuted) return;
+        const ctx = ensureContext();
+        if (!ctx) return;
+
+        try {
+          const now = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const filter = ctx.createBiquadFilter();
+          const gain = ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freqStart, now);
+          if (freqEnd !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+          }
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(filterFreq, now);
+          filter.Q.setValueAtTime(0.7, now);
+
+          // ADSR Envelope แบบนุ่มนวล ไม่มีเสียงคลิกตัดขอบ
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(volume, now + attack);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (err) {
+          console.warn('Audio playback error:', err);
+        }
+      }
+
+      /**
+       * เสียงกดปุ่มทั่วไป (UI Tap): คลิกเบาๆ นุ่มๆ สั้นกระชับ 30-40ms คล้าย iOS
+       */
+      function playTap() {
+        playTone({
+          type: 'sine',
+          freqStart: 640,
+          freqEnd: 460,
+          duration: 0.036,
+          volume: 0.09,
+          attack: 0.004,
+          filterFreq: 1400
+        });
+      }
+
+      /**
+       * เสียงเลือกสายและเสียบสาย (Cable Snap): ป๊อปใสๆ นุ่มๆ ไต่ความถี่ขึ้นเล็กน้อย
+       */
+      function playCableSnap() {
+        playTone({
+          type: 'triangle',
+          freqStart: 320,
+          freqEnd: 680,
+          duration: 0.075,
+          volume: 0.12,
+          attack: 0.005,
+          filterFreq: 1700
+        });
+        playTone({
+          type: 'sine',
+          freqStart: 780,
+          freqEnd: 940,
+          duration: 0.065,
+          volume: 0.08,
+          attack: 0.005,
+          filterFreq: 2100,
+          delay: 0.035
+        });
+      }
+
+      /**
+       * เสียงทดสอบสัญญาณผ่าน (Success Chime): คอร์ดเมเจอร์ C5 -> E5 -> G5 โทน Glass/Marimba นุ่มนวล
+       */
+      function playSuccessChime() {
+        const notes = [523.25, 659.25, 783.99]; // C5, E5, G5
+        notes.forEach((freq, idx) => {
+          const offset = idx * 0.11;
+          playTone({
+            type: 'sine',
+            freqStart: freq,
+            duration: 0.42,
+            volume: 0.13,
+            attack: 0.01,
+            filterFreq: 2200,
+            delay: offset
+          });
+          // เพิ่มฮาร์มอนิกบางๆ ให้ได้เนื้อเสียงคล้าย Glass/Marimba
+          playTone({
+            type: 'triangle',
+            freqStart: freq * 2,
+            duration: 0.24,
+            volume: 0.035,
+            attack: 0.008,
+            filterFreq: 2400,
+            delay: offset
+          });
+        });
+      }
+
+      /**
+       * เสียงทดสอบสัญญาณไม่ผ่าน (Soft Error): เสียงทุ้มนุ่มๆ 2 จังหวะเบาๆ สุภาพ ไม่ตกใจ
+       */
+      function playSoftError() {
+        playTone({
+          type: 'sine',
+          freqStart: 220,
+          freqEnd: 175,
+          duration: 0.14,
+          volume: 0.13,
+          attack: 0.012,
+          filterFreq: 520,
+          delay: 0
+        });
+        playTone({
+          type: 'triangle',
+          freqStart: 180,
+          freqEnd: 138,
+          duration: 0.19,
+          volume: 0.11,
+          attack: 0.014,
+          filterFreq: 420,
+          delay: 0.14
+        });
+      }
+
+      function toggleMute() {
+        isMuted = !isMuted;
+        if (!isMuted) playTap();
+        return isMuted;
+      }
+
+      function getMuted() {
+        return isMuted;
+      }
+
+      return {
+        playTap,
+        playCableSnap,
+        playSuccessChime,
+        playSoftError,
+        toggleMute,
+        getMuted
+      };
+    })();
+
+    /* ========================================================================
+       2. GAME DATA: ข้อมูลสายสัญญาณ 4 ชนิด และโจทย์ภารกิจทั้ง 4 ด่าน
+       ======================================================================== */
+    const CABLES = [
+      {
+        id: 'straight',
+        shortName: 'UTP ตรง',
+        fullName: 'UTP Straight-through (สายตรง)',
+        subLabel: 'Straight-through',
+        color: '#0EA5E9'
+      },
+      {
+        id: 'crossover',
+        shortName: 'UTP ไขว้',
+        fullName: 'UTP Crossover (สายไขว้)',
+        subLabel: 'Crossover',
+        color: '#F59E0B'
+      },
+      {
+        id: 'fiber',
+        shortName: 'Fiber Optic',
+        fullName: 'Fiber Optic (สายใยแก้วนำแสง)',
+        subLabel: 'ใยแก้วนำแสง',
+        color: '#06B6D4'
+      },
+      {
+        id: 'coaxial',
+        shortName: 'Coaxial',
+        fullName: 'Coaxial (สายโคแอกเชียล)',
+        subLabel: 'โคแอกเชียล',
+        color: '#334155'
+      }
+    ];
+
+    const LEVELS = [
+      {
+        id: 1,
+        tag: 'ระยะ 15 เมตร',
+        envText: '15 เมตร • ภายในห้องทำงาน',
+        mission: 'เชื่อมต่อ PC เข้ากับ Switch ภายในห้องทำงาน ระยะห่าง 15 เมตร',
+        answer: 'straight',
+        successText: 'ถูกต้อง! อุปกรณ์ต่างชนิดกันในระยะไม่เกิน 100 เมตร ใช้สายตรง (Straight-through) ได้อย่างสมบูรณ์',
+        hintText: 'ลองสังเกตชนิดอุปกรณ์ทั้งสองฝั่ง (ต่างชนิดกัน) และระยะทางที่ไม่ไกลมาก',
+        leftDevice: { type: 'pc', name: 'PC เครื่องทำงาน', sub: 'พอร์ต RJ45 LAN' },
+        rightDevice: { type: 'switch', name: 'Network Switch', sub: 'พอร์ต RJ45 24-Port' }
+      },
+      {
+        id: 2,
+        tag: 'อุปกรณ์ชนิดเดียวกัน',
+        envText: 'ตู้แร็คเดียวกัน • ไม่มี Auto-MDIX',
+        mission: 'เชื่อมต่อ Switch รุ่นเก่า เข้ากับ Switch รุ่นเก่า (ไม่มี Auto-MDIX) ในตู้แร็คเดียวกัน',
+        answer: 'crossover',
+        successText: 'ถูกต้อง! อุปกรณ์ชนิดเดียวกันที่ไม่มีระบบสลับขาอัตโนมัติ ต้องใช้สายไขว้ (Crossover) เพื่อให้ขาส่งตรงกับขารับ',
+        hintText: 'อุปกรณ์ทั้งสองฝั่งเป็นชนิดเดียวกันและไม่มี Auto-MDIX ต้องใช้สายที่สลับขาส่ง-รับ',
+        leftDevice: { type: 'legacySwitch', name: 'Switch รุ่นเก่า A', sub: 'ไม่มี Auto-MDIX' },
+        rightDevice: { type: 'legacySwitch', name: 'Switch รุ่นเก่า B', sub: 'ไม่มี Auto-MDIX' }
+      },
+      {
+        id: 3,
+        tag: 'ระยะ 500 เมตร',
+        envText: '500 เมตร • ระหว่างอาคาร A - B',
+        mission: 'เชื่อมต่อเครือข่ายระหว่างอาคาร A และอาคาร B ระยะทาง 500 เมตร ต้องการความเร็วสูงและกันสัญญาณรบกวน',
+        answer: 'fiber',
+        successText: 'ถูกต้อง! สายใยแก้วนำแสงรองรับระยะทางไกลเกิน 100 เมตรได้สบาย และไม่ถูกรบกวนจากสภาพแวดล้อมภายนอก',
+        hintText: 'ระยะทาง 500 เมตรไกลเกินกว่าสายทองแดงทั่วไปจะส่งสัญญาณได้เสถียร',
+        leftDevice: { type: 'buildingA', name: 'อาคาร A (Core)', sub: 'พอร์ต SFP Optical' },
+        rightDevice: { type: 'buildingB', name: 'อาคาร B (Branch)', sub: 'พอร์ต SFP Optical' }
+      },
+      {
+        id: 4,
+        tag: 'อินเทอร์เน็ตเคเบิล',
+        envText: 'ระบบ DOCSIS • หัวต่อแบบเกลียว',
+        mission: 'เชื่อมต่อสัญญาณอินเทอร์เน็ตจากเต้ารับเคเบิล (Wall Outlet) เข้าสู่ Cable Modem',
+        answer: 'coaxial',
+        successText: 'ถูกต้อง! ระบบอินเทอร์เน็ตแบบเคเบิล (DOCSIS) ใช้สายโคแอกเชียลในการส่งสัญญาณเข้าสู่โมเด็ม',
+        hintText: 'ดูที่พอร์ตเชื่อมต่อของ Cable Modem ซึ่งออกแบบมาสำหรับหัวต่อแบบเกลียว/แกนทองแดง',
+        leftDevice: { type: 'wallOutlet', name: 'Wall Outlet', sub: 'เต้ารับเคเบิล F-Type' },
+        rightDevice: { type: 'cableModem', name: 'Cable Modem', sub: 'พอร์ต DOCSIS Coax' }
+      }
+    ];
+
+    /* ========================================================================
+       3. INLINE SVG MINI CABLE ART & 3D SPATIAL AR ENGINE (THREE.JS)
+       ======================================================================== */
+    /**
+     * ไอคอนขนาดย่อของสายแต่ละชนิดในแถบด้านล่าง
+     */
+    function getCableMiniSVG(cable) {
+      if (cable.id === 'straight') {
+        return `
+          <svg viewBox="0 0 48 24" class="w-10 h-6 mx-auto">
+            <line x1="6" y1="12" x2="42" y2="12" stroke="#0EA5E9" stroke-width="4" stroke-linecap="round" />
+            <rect x="2" y="7" width="8" height="10" rx="2" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5" />
+            <rect x="38" y="7" width="8" height="10" rx="2" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5" />
+          </svg>
+        `;
+      }
+      if (cable.id === 'crossover') {
+        return `
+          <svg viewBox="0 0 48 24" class="w-10 h-6 mx-auto">
+            <path d="M8 8 C 20 8, 28 16, 40 16" fill="none" stroke="#F59E0B" stroke-width="2.6" stroke-linecap="round" />
+            <path d="M8 16 C 20 16, 28 8, 40 8" fill="none" stroke="#0EA5E9" stroke-width="2.6" stroke-linecap="round" />
+            <rect x="2" y="6" width="7" height="12" rx="2" fill="#FEF3C7" stroke="#D97706" stroke-width="1.5" />
+            <rect x="39" y="6" width="7" height="12" rx="2" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5" />
+          </svg>
+        `;
+      }
+      if (cable.id === 'fiber') {
+        return `
+          <svg viewBox="0 0 48 24" class="w-10 h-6 mx-auto">
+            <line x1="8" y1="12" x2="40" y2="12" stroke="#06B6D4" stroke-width="3.5" stroke-linecap="round" />
+            <line x1="10" y1="12" x2="38" y2="12" stroke="#ECFEFF" stroke-width="1.3" stroke-dasharray="4 3" />
+            <rect x="2" y="8" width="9" height="8" rx="2" fill="#CFFAFE" stroke="#0891B2" stroke-width="1.5" />
+            <rect x="37" y="8" width="9" height="8" rx="2" fill="#CFFAFE" stroke="#0891B2" stroke-width="1.5" />
+          </svg>
+        `;
+      }
+      return `
+        <svg viewBox="0 0 48 24" class="w-10 h-6 mx-auto">
+          <line x1="8" y1="12" x2="40" y2="12" stroke="#334155" stroke-width="5" stroke-linecap="round" />
+          <rect x="3" y="7" width="8" height="10" rx="2" fill="#CBD5E1" stroke="#475569" stroke-width="1.5" />
+          <line x1="1" y1="12" x2="3" y2="12" stroke="#D97706" stroke-width="2" />
+          <rect x="37" y="7" width="8" height="10" rx="2" fill="#CBD5E1" stroke="#475569" stroke-width="1.5" />
+          <line x1="45" y1="12" x2="47" y2="12" stroke="#D97706" stroke-width="2" />
+        </svg>
+      `;
+    }
+
+    /* ========================================================================
+       4. APPLICATION STATE (สถานะของเกม กล้อง AR และระบบ 3 มิติบนพื้นผิว)
+       ======================================================================== */
+    const state = {
+      currentScreen: 'home',      // 'home' | 'game' | 'summary'
+      levelIndex: 0,
+      score: 0,
+      levelResults: [],
+      attemptsCurrentLevel: 0,
+      selectedCableId: null,
+      connectedCableId: null,
+      firstPortTapped: null,
+      isTesting: false,
+      levelSolved: false,
+      cameraActive: false,
+      photoBgActive: false,       // true เมื่อใช้ภาพถ่ายพื้นผิวจริง (Photo AR) บน iPad
+      photoBgUrl: null,
+      mediaStream: null,
+      arPlaced: false,            // true เมื่อผู้ใช้แตะวางอุปกรณ์ 3D ลงบนพื้นผิว AR แล้ว
+      gyroEnabled: false          // true เมื่อเปิดใช้เซนเซอร์ขยับมุมกล้อง AR บนมือถือ
+    };
+
+    /* ========================================================================
+       4.5 THREE.JS 3D SPATIAL AR WORLD (วัตถุ 3D วางบนพื้นผิว + สาย 3D + คำตอบ 3D)
+       ======================================================================== */
+    const AR3D = (() => {
+      let scene, camera, renderer, container;
+      let initialized = false;
+      let animId = null;
+      let clock = null;
+
+      // พื้นผิว AR (Horizontal Floor Plane y = 0)
+      let groundPlane = null;
+      let shadowCatcher = null;
+      let virtualFloorMesh = null;
+      let virtualGridHelper = null;
+
+      // กลุ่ม Reticle สำหรับสแกนหาพื้นผิว AR ก่อนวาง
+      let reticleGroup = null;
+      let reticlePos = new THREE.Vector3(0, 0, 0);
+
+      // กลุ่มหลักของอุปกรณ์ 3D ที่ยึดอยู่บนพื้นผิว AR
+      let rigGroup = null;
+      let rigAnchorPos = new THREE.Vector3(0, 0, 0);
+      let rigDropProgress = 1;
+
+      // กลุ่มอุปกรณ์ซ้าย-ขวา, พอร์ต, สาย 3D, แพ็กเก็ต 3D, ตัวคำตอบ 3D
+      let leftDeviceHolder = null;
+      let rightDeviceHolder = null;
+      let leftLedMesh = null;
+      let rightLedMesh = null;
+      let portMarkerLeft = null;
+      let portMarkerRight = null;
+      let cableGroup = null;
+      let dragPreviewGroup = null;
+      let packetGroup = null;
+      let answer3DGroup = null;
+      let floorPadGroup = null;
+
+      // พิกัดพอร์ต 3D ในระบบพิกัดของ rigGroup
+      let portLocalLeft = new THREE.Vector3(-0.72, 0.24, 0.08);
+      let portLocalRight = new THREE.Vector3(0.72, 0.24, 0.08);
+      let activeCableCurve = null;
+
+      // สถานะแอนิเมชันทดสอบแพ็กเก็ต 3D และคำตอบ 3D
+      let packetTestState = {
+        active: false,
+        isCorrect: false,
+        startTime: 0,
+        duration: 1200,
+        ambientSuccess: false,
+        onComplete: null
+      };
+      let answer3DMode = 'none'; // 'none' | 'success' | 'error'
+
+      // มุมกล้อง 3D (Orbit + Gyroscope Offset)
+      const camCtrl = {
+        yaw: 0,
+        pitch: 0.44,        // มุมก้มมองลงพื้นโต๊ะ/พื้นห้องอย่างสมจริง
+        distance: 3.35,
+        targetYaw: 0,
+        targetPitch: 0.44,
+        targetDistance: 3.35,
+        gyroYawOffset: 0,
+        gyroPitchOffset: 0,
+        gyroBaseAlpha: null,
+        gyroBaseBeta: null
+      };
+
+      // การควบคุมสัมผัส/เมาส์บนพื้นผิว 3D
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+      let isOrbitDragging = false;
+      let isCableDragging3D = false;
+      let cableDragStartSide = null;
+      let pointerDownPos = { x: 0, y: 0 };
+      let pointerMovedDist = 0;
+
+      /**
+       * เริ่มต้นฉาก Three.js 3D Spatial AR
+       */
+      function init() {
+        if (initialized || typeof THREE === 'undefined') return;
+        try {
+          container = document.getElementById('ar-three-container');
+          scene = new THREE.Scene();
+          clock = new THREE.Clock();
+
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+
+          camera = new THREE.PerspectiveCamera(48, w / h, 0.05, 60);
+
+          renderer = new THREE.WebGLRenderer({
+            antialias: true,
+            alpha: true,
+            powerPreference: 'high-performance'
+          });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(w, h);
+          renderer.shadowMap.enabled = true;
+          renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+          renderer.outputEncoding = THREE.sRGBEncoding;
+
+          container.innerHTML = '';
+          container.appendChild(renderer.domElement);
+
+          // ระบบแสงสไตล์ Minimal Studio สะอาดตา
+          const hemiLight = new THREE.HemisphereLight(0xffffff, 0xdbeafe, 0.95);
+          hemiLight.position.set(0, 8, 0);
+          scene.add(hemiLight);
+
+          const dirLight = new THREE.DirectionalLight(0xffffff, 0.88);
+          dirLight.position.set(2.8, 6.2, 3.6);
+          dirLight.castShadow = true;
+          dirLight.shadow.mapSize.width = 1024;
+          dirLight.shadow.mapSize.height = 1024;
+          dirLight.shadow.camera.near = 0.5;
+          dirLight.shadow.camera.far = 20;
+          dirLight.shadow.camera.left = -3.8;
+          dirLight.shadow.camera.right = 3.8;
+          dirLight.shadow.camera.top = 3.8;
+          dirLight.shadow.camera.bottom = -3.8;
+          dirLight.shadow.bias = -0.0005;
+          scene.add(dirLight);
+
+          const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.42);
+          rimLight.position.set(-3.2, 2.6, -2.5);
+          scene.add(rimLight);
+
+          // ระนาบพื้นผิว AR จริง (y = 0) สำหรับ Raycast และรับเงาตกกระทบ
+          groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+          const shadowGeo = new THREE.PlaneGeometry(30, 30);
+          const shadowMat = new THREE.ShadowMaterial({ opacity: 0.28, color: 0x0f172a });
+          shadowCatcher = new THREE.Mesh(shadowGeo, shadowMat);
+          shadowCatcher.rotation.x = -Math.PI / 2;
+          shadowCatcher.position.y = 0.001;
+          shadowCatcher.receiveShadow = true;
+          scene.add(shadowCatcher);
+
+          // พื้นผิวสตูดิโอ 3D สำหรับ Virtual Lab Mode (ซ่อนเมื่อเปิดกล้อง AR จริง)
+          const floorDiskGeo = new THREE.CircleGeometry(14, 64);
+          const floorDiskMat = new THREE.MeshStandardMaterial({
+            color: 0xf8fafc,
+            roughness: 0.9,
+            metalness: 0.02,
+            transparent: true,
+            opacity: 0.85
+          });
+          virtualFloorMesh = new THREE.Mesh(floorDiskGeo, floorDiskMat);
+          virtualFloorMesh.rotation.x = -Math.PI / 2;
+          virtualFloorMesh.position.y = 0;
+          virtualFloorMesh.receiveShadow = true;
+          scene.add(virtualFloorMesh);
+
+          virtualGridHelper = new THREE.GridHelper(14, 28, 0x7dd3fc, 0xe2e8f0);
+          virtualGridHelper.position.y = 0.002;
+          virtualGridHelper.material.opacity = 0.45;
+          virtualGridHelper.material.transparent = true;
+          scene.add(virtualGridHelper);
+
+          // สร้าง AR Reticle (วงแหวนเล็งพื้นผิวจริงก่อนวางวัตถุ)
+          reticleGroup = buildARReticle();
+          scene.add(reticleGroup);
+
+          // สร้างกลุ่มฐานยึดวัตถุ 3D บนพื้นผิว
+          rigGroup = new THREE.Group();
+          rigGroup.visible = false;
+          scene.add(rigGroup);
+
+          floorPadGroup = buildSurfaceAnchorPad();
+          rigGroup.add(floorPadGroup);
+
+          leftDeviceHolder = new THREE.Group();
+          rightDeviceHolder = new THREE.Group();
+          rigGroup.add(leftDeviceHolder);
+          rigGroup.add(rightDeviceHolder);
+
+          portMarkerLeft = build3DPortMarker();
+          portMarkerRight = build3DPortMarker();
+          rigGroup.add(portMarkerLeft);
+          rigGroup.add(portMarkerRight);
+
+          cableGroup = new THREE.Group();
+          dragPreviewGroup = new THREE.Group();
+          packetGroup = new THREE.Group();
+          answer3DGroup = new THREE.Group();
+          rigGroup.add(cableGroup);
+          rigGroup.add(dragPreviewGroup);
+          rigGroup.add(packetGroup);
+          rigGroup.add(answer3DGroup);
+
+          setup3DCanvasEvents();
+          setCameraModeVisual(state.cameraActive);
+          updateCameraTransform();
+
+          initialized = true;
+          startRenderLoop();
+        } catch (err) {
+          console.error('Three.js init error:', err);
+          showToast('ไม่สามารถเริ่มระบบแสดงผล 3 มิติได้', 'warn');
+        }
+      }
+
+      /**
+       * สร้างวงแหวน AR Surface Reticle ที่ราบไปกับพื้นผิวจริง (y = 0)
+       */
+      function buildARReticle() {
+        const group = new THREE.Group();
+
+        const outerRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.46, 0.51, 48),
+          new THREE.MeshBasicMaterial({ color: 0x0ea5e9, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+        );
+        outerRing.rotation.x = -Math.PI / 2;
+        outerRing.position.y = 0.006;
+        group.add(outerRing);
+
+        const innerRing = new THREE.Mesh(
+          new THREE.RingGeometry(0.12, 0.15, 32),
+          new THREE.MeshBasicMaterial({ color: 0x2563eb, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+        );
+        innerRing.rotation.x = -Math.PI / 2;
+        innerRing.position.y = 0.008;
+        group.add(innerRing);
+
+        // เงาแผ่นพื้นที่จำลองขนาดอุปกรณ์ที่จะวางลงบนพื้น
+        const footprint = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.5, 0.95),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+        );
+        footprint.rotation.x = -Math.PI / 2;
+        footprint.position.y = 0.004;
+        group.add(footprint);
+
+        // เส้นขอบพื้นที่วาง
+        const edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(new THREE.PlaneGeometry(2.5, 0.95)),
+          new THREE.LineBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.65 })
+        );
+        edges.rotation.x = -Math.PI / 2;
+        edges.position.y = 0.007;
+        group.add(edges);
+
+        // จุดกึ่งกลาง
+        const dot = new THREE.Mesh(
+          new THREE.CircleGeometry(0.04, 24),
+          new THREE.MeshBasicMaterial({ color: 0x0284c7, side: THREE.DoubleSide })
+        );
+        dot.rotation.x = -Math.PI / 2;
+        dot.position.y = 0.01;
+        group.add(dot);
+
+        return group;
+      }
+
+      /**
+       * สร้างวงแหวนยึดพื้นผิว AR ใต้ฐานอุปกรณ์ซ้าย-ขวา (ช่วยให้รู้สึกว่าวัตถุตั้งติดพื้นกล้อง AR จริง)
+       */
+      function buildSurfaceAnchorPad() {
+        const group = new THREE.Group();
+
+        [-1.02, 1.02].forEach((xPos) => {
+          const padRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.36, 0.39, 40),
+            new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.35, side: THREE.DoubleSide })
+          );
+          padRing.rotation.x = -Math.PI / 2;
+          padRing.position.set(xPos, 0.005, 0);
+          group.add(padRing);
+        });
+
+        // เส้นไกด์ระยะทางจางๆ บนพื้นผิวระหว่างอุปกรณ์ทั้งสอง
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(-0.62, 0.006, 0.08),
+          new THREE.Vector3(0.62, 0.006, 0.08)
+        ]);
+        const lineMat = new THREE.LineDashedMaterial({
+          color: 0x38bdf8,
+          dashSize: 0.08,
+          gapSize: 0.06,
+          transparent: true,
+          opacity: 0.45
+        });
+        const guideLine = new THREE.Line(lineGeo, lineMat);
+        guideLine.computeLineDistances();
+        group.add(guideLine);
+
+        return group;
+      }
+
+      /**
+       * สร้างจุดพอร์ต 3 มิติพร้อมวงแหวนโฮโลแกรมเรืองแสง
+       */
+      function build3DPortMarker() {
+        const group = new THREE.Group();
+
+        const core = new THREE.Mesh(
+          new THREE.SphereGeometry(0.055, 20, 20),
+          new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.45,
+            roughness: 0.25,
+            metalness: 0.2
+          })
+        );
+        core.name = 'port-core';
+        group.add(core);
+
+        const halo = new THREE.Mesh(
+          new THREE.TorusGeometry(0.095, 0.012, 12, 32),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 })
+        );
+        halo.name = 'port-halo';
+        group.add(halo);
+
+        return group;
+      }
+
+      /**
+       * สร้างโมเดล 3 มิติของอุปกรณ์เครือข่ายแต่ละชนิด (ตั้งวางติดพื้นผิว y = 0 จริง)
+       */
+      function createDevice3DModel(type, side) {
+        const group = new THREE.Group();
+        const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.08 });
+        const silverMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.55 });
+        const darkMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.2 });
+        const slateMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.35 });
+        const screenMat = new THREE.MeshStandardMaterial({
+          color: 0xe0f2fe,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.22,
+          roughness: 0.15,
+          metalness: 0.1
+        });
+
+        const ledMat = new THREE.MeshStandardMaterial({
+          color: 0x94a3b8,
+          emissive: 0x64748b,
+          emissiveIntensity: 0.3,
+          roughness: 0.2
+        });
+        let ledMesh = null;
+        let portOffset = new THREE.Vector3(side === 'left' ? 0.34 : -0.34, 0.16, 0.08);
+
+        function addMesh(mesh) {
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          group.add(mesh);
+          return mesh;
+        }
+
+        if (type === 'pc') {
+          // ฐานตั้งจออะลูมิเนียมวางบนพื้นผิว
+          const base = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.025, 0.26), silverMat));
+          base.position.set(-0.04, 0.0125, 0);
+
+          const neck = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.04), silverMat));
+          neck.position.set(-0.04, 0.12, -0.04);
+
+          // หน้าจอมอนิเตอร์ 3D มินิมอล
+          const monitor = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.40, 0.04), whiteMat));
+          monitor.position.set(-0.04, 0.36, -0.02);
+
+          const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.33), screenMat);
+          screen.position.set(-0.04, 0.36, 0.002);
+          group.add(screen);
+
+          // เคส Mini-Tower ด้านข้างพร้อมพอร์ต LAN
+          const tower = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.30), whiteMat));
+          tower.position.set(0.32, 0.17, 0.02);
+
+          const frontStrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.025, 0.01), new THREE.MeshBasicMaterial({ color: 0x0ea5e9 }));
+          frontStrip.position.set(0.32, 0.28, 0.171);
+          group.add(frontStrip);
+
+          ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 16), ledMat);
+          ledMesh.position.set(0.32, 0.23, 0.175);
+          group.add(ledMesh);
+
+          // ช่องเสียบ RJ45 บนตัวเคส
+          const jack = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.06), darkMat));
+          jack.position.set(0.41, 0.14, 0.08);
+          portOffset = new THREE.Vector3(0.44, 0.14, 0.08);
+        } else if (type === 'switch') {
+          // ตัวเครื่อง Network Switch วางบนฐานยางติดพื้น
+          const body = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.16, 0.42), whiteMat));
+          body.position.set(0, 0.09, 0);
+
+          const topAccent = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.015, 0.38), silverMat));
+          topAccent.position.set(0, 0.175, 0);
+
+          // พอร์ต RJ45 ด้านหน้าเรียงเป็นแถว
+          for (let i = 0; i < 6; i++) {
+            const portBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, 0.02), darkMat);
+            portBox.position.set(-0.24 + i * 0.095, 0.08, 0.21);
+            group.add(portBox);
+
+            const tinyLed = new THREE.Mesh(
+              new THREE.SphereGeometry(0.011, 10, 10),
+              new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x22c55e : 0x38bdf8 })
+            );
+            tinyLed.position.set(-0.24 + i * 0.095, 0.125, 0.215);
+            group.add(tinyLed);
+          }
+
+          ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.026, 16, 16), ledMat);
+          ledMesh.position.set(side === 'left' ? 0.30 : -0.30, 0.14, 0.215);
+          group.add(ledMesh);
+
+          const portSideX = side === 'left' ? 0.38 : -0.38;
+          const portSocket = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.065, 0.065), darkMat));
+          portSocket.position.set(portSideX, 0.09, 0.08);
+          portOffset = new THREE.Vector3(side === 'left' ? 0.41 : -0.41, 0.09, 0.08);
+        } else if (type === 'legacySwitch') {
+          // สวิตช์รุ่นเก่าทรงกล่องเหล็กหนาสีเทาอ่อน (ไม่มี Auto-MDIX)
+          const legacyMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6, metalness: 0.25 });
+          const body = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.22, 0.44), legacyMat));
+          body.position.set(0, 0.11, 0);
+
+          const bezel = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.15, 0.02), slateMat));
+          bezel.position.set(0, 0.11, 0.22);
+
+          for (let i = 0; i < 5; i++) {
+            const portBox = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 0.025), darkMat);
+            portBox.position.set(-0.22 + i * 0.11, 0.095, 0.23);
+            group.add(portBox);
+          }
+
+          ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.028, 16, 16), ledMat);
+          ledMesh.position.set(side === 'left' ? 0.26 : -0.26, 0.16, 0.235);
+          group.add(ledMesh);
+
+          const portSideX = side === 'left' ? 0.37 : -0.37;
+          const jack = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.07, 0.07), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.4 })));
+          jack.position.set(portSideX, 0.11, 0.08);
+          portOffset = new THREE.Vector3(side === 'left' ? 0.40 : -0.40, 0.11, 0.08);
+        } else if (type === 'buildingA' || type === 'buildingB') {
+          // โมเดลอาคาร 3 มิติตั้งอยู่บนฐานพื้น AR พร้อมกล่อง SFP Optical
+          const basePad = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.56), silverMat));
+          basePad.position.set(0, 0.02, 0);
+
+          const tower = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.42), whiteMat));
+          tower.position.set(0, 0.40, 0);
+
+          // ชั้นกระจกสีฟ้าใสสไตล์อาคารสมัยใหม่
+          const glassMat = new THREE.MeshStandardMaterial({
+            color: 0x7dd3fc,
+            emissive: 0x0ea5e9,
+            emissiveIntensity: 0.18,
+            roughness: 0.15,
+            metalness: 0.4
+          });
+          for (let floor = 0; floor < 4; floor++) {
+            const winBand = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.08, 0.44), glassMat);
+            winBand.position.set(0, 0.18 + floor * 0.15, 0);
+            group.add(winBand);
+          }
+
+          // เสารับส่งดาดฟ้า
+          const roofBox = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.20), slateMat));
+          roofBox.position.set(0, 0.79, 0);
+
+          ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.032, 16, 16), ledMat);
+          ledMesh.position.set(0, 0.86, 0);
+          group.add(ledMesh);
+
+          // ตู้เชื่อมต่อ Fiber SFP ด้านข้างฐานอาคาร
+          const sfpX = side === 'left' ? 0.28 : -0.28;
+          const sfpBox = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.16), new THREE.MeshStandardMaterial({ color: 0x06b6d4, roughness: 0.3 })));
+          sfpBox.position.set(sfpX, 0.12, 0.08);
+          portOffset = new THREE.Vector3(side === 'left' ? 0.35 : -0.35, 0.12, 0.08);
+        } else if (type === 'wallOutlet') {
+          // แท่นผนังจำลองพร้อมเต้ารับ Coaxial หัวเกลียวตั้งบนพื้นผิว AR
+          const wallBase = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.36), silverMat));
+          wallBase.position.set(0, 0.025, 0);
+
+          const wallBlock = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.54, 0.16), whiteMat));
+          wallBlock.position.set(0, 0.31, -0.02);
+
+          const plate = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.03), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25 })));
+          plate.position.set(0, 0.31, 0.07);
+
+          // หัวเกลียว F-Type โลหะพร้อมแกนทองแดง
+          const barrel = addMesh(new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.08, 16), silverMat));
+          barrel.rotation.z = Math.PI / 2;
+          barrel.position.set(0.20, 0.24, 0.06);
+
+          const copperPin = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.09, 12), new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.2 }));
+          copperPin.rotation.z = Math.PI / 2;
+          copperPin.position.set(0.21, 0.24, 0.06);
+          group.add(copperPin);
+
+          ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 16), ledMat);
+          ledMesh.position.set(0, 0.42, 0.09);
+          group.add(ledMesh);
+
+          portOffset = new THREE.Vector3(0.26, 0.24, 0.06);
+        } else if (type === 'cableModem') {
+          // โมเด็มเคเบิล DOCSIS ทรงตั้งมินิมอลตั้งบนพื้นผิว AR
+          const stand = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.36), silverMat));
+          stand.position.set(0, 0.0175, 0);
+
+          const modemBody = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.30), whiteMat));
+          modemBody.position.set(0, 0.31, 0);
+
+          const frontPanel = addMesh(new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.46, 0.02), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3 })));
+          frontPanel.position.set(0, 0.31, 0.15);
+
+          // ไฟสถานะ DOCSIS เรียงแนวตั้ง
+          [0.44, 0.37, 0.30].forEach((yPos, idx) => {
+            const dot = new THREE.Mesh(
+              new THREE.SphereGeometry(0.015, 12, 12),
+              new THREE.MeshBasicMaterial({ color: idx === 0 ? 0x22c55e : 0x0ea5e9 })
+            );
+            dot.position.set(0, yPos, 0.165);
+            group.add(dot);
+          });
+
+          ledMesh = new THREE.Mesh(new THREE.SphereGeometry(0.026, 16, 16), ledMat);
+          ledMesh.position.set(0, 0.51, 0.165);
+          group.add(ledMesh);
+
+          // ขั้วเกลียว Coaxial In ด้านข้างเครื่อง
+          const coaxPort = addMesh(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.08, 16), silverMat));
+          coaxPort.rotation.z = Math.PI / 2;
+          coaxPort.position.set(-0.14, 0.16, 0.06);
+
+          portOffset = new THREE.Vector3(-0.20, 0.16, 0.06);
+        }
+
+        return { group, ledMesh, portOffset };
+      }
+
+      /**
+       * โหลดโมเดลอุปกรณ์ 3 มิติประจำด่านลงบนฐานพื้นผิว AR
+       */
+      function loadLevelDevices(level) {
+        if (!initialized) init();
+        clearGroup(leftDeviceHolder);
+        clearGroup(rightDeviceHolder);
+        clearGroup(cableGroup);
+        clearGroup(dragPreviewGroup);
+        clearGroup(packetGroup);
+        clearAnswer3D();
+        activeCableCurve = null;
+
+        const leftX = -1.02;
+        const rightX = 1.02;
+
+        const leftModel = createDevice3DModel(level.leftDevice.type, 'left');
+        leftModel.group.position.set(leftX, 0, 0);
+        leftDeviceHolder.add(leftModel.group);
+        leftLedMesh = leftModel.ledMesh;
+        portLocalLeft.set(leftX + leftModel.portOffset.x, leftModel.portOffset.y, leftModel.portOffset.z);
+
+        const rightModel = createDevice3DModel(level.rightDevice.type, 'right');
+        rightModel.group.position.set(rightX, 0, 0);
+        rightDeviceHolder.add(rightModel.group);
+        rightLedMesh = rightModel.ledMesh;
+        portLocalRight.set(rightX + rightModel.portOffset.x, rightModel.portOffset.y, rightModel.portOffset.z);
+
+        portMarkerLeft.position.copy(portLocalLeft);
+        portMarkerRight.position.copy(portLocalRight);
+
+        setDeviceLEDs('idle');
+      }
+
+      function clearGroup(grp) {
+        if (!grp) return;
+        while (grp.children.length > 0) {
+          const child = grp.children[0];
+          grp.remove(child);
+        }
+      }
+
+      /**
+       * วางอุปกรณ์ 3 มิติลงบนพื้นผิว AR ที่ตำแหน่ง Reticle ปัจจุบัน
+       */
+      function placeOnCurrentReticle() {
+        if (!initialized) init();
+        rigAnchorPos.copy(reticlePos);
+        rigGroup.position.set(rigAnchorPos.x, 0, rigAnchorPos.z);
+        rigGroup.visible = true;
+        reticleGroup.visible = false;
+        rigDropProgress = 0; // เริ่มแอนิเมชันวางลงพื้นผิวนุ่มๆ
+        state.arPlaced = true;
+        updatePlacementUI();
+      }
+
+      /**
+       * เข้าสู่โหมดสแกนพื้นผิว AR เพื่อย้ายตำแหน่งวางใหม่
+       */
+      function startPlacementMode() {
+        if (!initialized) init();
+        state.arPlaced = false;
+        reticlePos.copy(rigAnchorPos);
+        reticleGroup.position.set(reticlePos.x, 0, reticlePos.z);
+        reticleGroup.visible = true;
+        rigGroup.visible = false;
+        updatePlacementUI();
+      }
+
+      /**
+       * ปรับสีไฟ LED 3 มิติบนตัวอุปกรณ์ทั้งสองฝั่ง
+       */
+      function setDeviceLEDs(mode) {
+        const colorMap = {
+          idle: { c: 0x94a3b8, e: 0x475569, i: 0.2 },
+          connected: { c: 0x38bdf8, e: 0x0ea5e9, i: 0.85 },
+          testing: { c: 0xfbbf24, e: 0xf59e0b, i: 1.0 },
+          success: { c: 0x10b981, e: 0x059669, i: 1.2 },
+          error: { c: 0xf43f5e, e: 0xe11d48, i: 1.1 }
+        };
+        const cfg = colorMap[mode] || colorMap.idle;
+        [leftLedMesh, rightLedMesh].forEach((mesh) => {
+          if (!mesh) return;
+          mesh.material.color.setHex(cfg.c);
+          mesh.material.emissive.setHex(cfg.e);
+          mesh.material.emissiveIntensity = cfg.i;
+        });
+      }
+
+      /**
+       * สร้างสายสัญญาณ 3 มิติ (TubeGeometry) ที่โค้งหย่อนแตะพื้นผิว AR จริงพร้อมหัวต่อ 3 มิติ
+       */
+      function renderConnectedCable3D(cableId) {
+        clearGroup(cableGroup);
+        clearGroup(dragPreviewGroup);
+        activeCableCurve = null;
+
+        if (!cableId) return;
+        const cable = CABLES.find(c => c.id === cableId);
+        if (!cable) return;
+
+        const pA = portLocalLeft.clone();
+        const pB = portLocalRight.clone();
+        const midX = (pA.x + pB.x) / 2;
+
+        // เส้นโค้ง 3 มิติที่ออกจากพอร์ตซ้าย -> หย่อนลงวางพาดบนพื้นผิว AR (y = 0.032) -> โค้งขึ้นเสียบพอร์ตขวา
+        const points = [
+          pA,
+          new THREE.Vector3(pA.x + 0.14, Math.max(0.05, pA.y - 0.05), pA.z + 0.08),
+          new THREE.Vector3(midX - 0.28, 0.032, 0.28),
+          new THREE.Vector3(midX, 0.028, 0.34),
+          new THREE.Vector3(midX + 0.28, 0.032, 0.28),
+          new THREE.Vector3(pB.x - 0.14, Math.max(0.05, pB.y - 0.05), pB.z + 0.08),
+          pB
+        ];
+
+        activeCableCurve = new THREE.CatmullRomCurve3(points);
+        const radius = cable.id === 'coaxial' ? 0.028 : cable.id === 'fiber' ? 0.017 : 0.022;
+        const tubeGeo = new THREE.TubeGeometry(activeCableCurve, 64, radius, 14, false);
+        const tubeMat = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(cable.color),
+          roughness: cable.id === 'fiber' ? 0.2 : 0.42,
+          metalness: cable.id === 'coaxial' ? 0.25 : 0.08,
+          emissive: cable.id === 'fiber' ? new THREE.Color(0x0891b2) : new THREE.Color(0x000000),
+          emissiveIntensity: cable.id === 'fiber' ? 0.35 : 0
+        });
+
+        const cableMesh = new THREE.Mesh(tubeGeo, tubeMat);
+        cableMesh.castShadow = true;
+        cableMesh.receiveShadow = true;
+        cableGroup.add(cableMesh);
+
+        // หากเป็นสาย Crossover เพิ่มแถบวงแหวนสลับสีบนตัวสาย 3 มิติให้สังเกตเห็นชัด
+        if (cable.id === 'crossover') {
+          const bandMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.35 });
+          for (let t = 0.15; t <= 0.85; t += 0.14) {
+            const pt = activeCableCurve.getPoint(t);
+            const tangent = activeCableCurve.getTangent(t);
+            const band = new THREE.Mesh(new THREE.CylinderGeometry(radius * 1.08, radius * 1.08, 0.035, 12), bandMat);
+            band.position.copy(pt);
+            band.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tangent.normalize());
+            cableGroup.add(band);
+          }
+        }
+
+        // สร้างหัวต่อ 3 มิติ (3D Connectors) เสียบที่พอร์ตทั้งสองฝั่ง
+        [
+          { pos: pA, dir: 1, bootColor: cable.id === 'crossover' ? 0xf59e0b : cable.color },
+          { pos: pB, dir: -1, bootColor: cable.id === 'crossover' ? 0x0ea5e9 : cable.color }
+        ].forEach(({ pos, dir, bootColor }) => {
+          const plug = new THREE.Group();
+          plug.position.copy(pos);
+
+          if (cable.id === 'coaxial') {
+            // หัวเกลียวโลหะ F-Type 6 เหลี่ยม
+            const nut = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.044, 0.044, 0.075, 6),
+              new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.2 })
+            );
+            nut.rotation.z = Math.PI / 2;
+            nut.position.x = dir * 0.03;
+            plug.add(nut);
+          } else if (cable.id === 'fiber') {
+            // หัว LC Optical สีฟ้าใส
+            const lc = new THREE.Mesh(
+              new THREE.BoxGeometry(0.085, 0.045, 0.045),
+              new THREE.MeshStandardMaterial({ color: 0x22d3ee, roughness: 0.2, metalness: 0.1 })
+            );
+            lc.position.x = dir * 0.035;
+            plug.add(lc);
+          } else {
+            // หัว RJ45 ใสพร้อม Boot สี
+            const rjHead = new THREE.Mesh(
+              new THREE.BoxGeometry(0.07, 0.055, 0.055),
+              new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85, roughness: 0.15 })
+            );
+            rjHead.position.x = dir * 0.025;
+            plug.add(rjHead);
+
+            const boot = new THREE.Mesh(
+              new THREE.BoxGeometry(0.055, 0.048, 0.048),
+              new THREE.MeshStandardMaterial({ color: new THREE.Color(bootColor), roughness: 0.4 })
+            );
+            boot.position.x = dir * 0.075;
+            plug.add(boot);
+          }
+          cableGroup.add(plug);
+        });
+      }
+
+      /**
+       * วาดเส้นพรีวิว 3 มิติขณะผู้ใช้ลากสายข้ามพื้นผิว AR
+       */
+      function renderDragPreview3D(startSide, endLocalPoint) {
+        clearGroup(dragPreviewGroup);
+        const cable = CABLES.find(c => c.id === state.selectedCableId);
+        if (!cable || !endLocalPoint) return;
+
+        const startPt = startSide === 'left' ? portLocalLeft.clone() : portLocalRight.clone();
+        const midPt = startPt.clone().lerp(endLocalPoint, 0.5);
+        midPt.y = 0.04;
+        midPt.z += 0.22;
+
+        const curve = new THREE.CatmullRomCurve3([startPt, midPt, endLocalPoint]);
+        const geo = new THREE.TubeGeometry(curve, 32, 0.016, 10, false);
+        const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(cable.color), transparent: true, opacity: 0.72 });
+        dragPreviewGroup.add(new THREE.Mesh(geo, mat));
+      }
+
+      /**
+       * สร้างตัวคำตอบ 3 มิติ (3D Holographic Answer Sculpture) ลอยอยู่เหนือสายสัญญาณบนพื้นผิว AR
+       */
+      function showAnswer3D(isCorrect, cableName) {
+        clearAnswer3D();
+        answer3DMode = isCorrect ? 'success' : 'error';
+
+        const midPt = activeCableCurve ? activeCableCurve.getPoint(0.5) : new THREE.Vector3(0, 0.03, 0.34);
+        answer3DGroup.position.set(midPt.x, 0, midPt.z);
+
+        if (isCorrect) {
+          // วงแหวนพื้นผิว AR สีเขียวเรืองแสงรับฐานคำตอบ 3 มิติ
+          const floorRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.24, 0.29, 48),
+            new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+          );
+          floorRing.rotation.x = -Math.PI / 2;
+          floorRing.position.y = 0.008;
+          floorRing.name = 'ans-floor-ring';
+          answer3DGroup.add(floorRing);
+
+          // ลำแสงโฮโลแกรมใสพวยพุ่งจากสาย 3 มิติบนพื้นผิว
+          const beam = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.18, 0.26, 0.58, 32, 1, true),
+            new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+          );
+          beam.position.y = 0.29;
+          answer3DGroup.add(beam);
+
+          // สัญลักษณ์เครื่องหมายถูก 3 มิติหมุนได้กลางวงแหวนโฮโลแกรม
+          const badgeGroup = new THREE.Group();
+          badgeGroup.position.y = 0.52;
+          badgeGroup.name = 'ans-badge';
+
+          const outerTorus = new THREE.Mesh(
+            new THREE.TorusGeometry(0.20, 0.022, 16, 48),
+            new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.55, roughness: 0.2, metalness: 0.3 })
+          );
+          badgeGroup.add(outerTorus);
+
+          // แท่งเครื่องหมายถูก 3 มิติ 2 ชิ้น
+          const checkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x34d399, emissiveIntensity: 0.45, roughness: 0.2 });
+          const leg1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.036, 0.036), checkMat);
+          leg1.position.set(-0.045, -0.02, 0);
+          leg1.rotation.z = -Math.PI / 4;
+          badgeGroup.add(leg1);
+
+          const leg2 = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.036, 0.036), checkMat);
+          leg2.position.set(0.04, 0.015, 0);
+          leg2.rotation.z = Math.PI / 4;
+          badgeGroup.add(leg2);
+
+          answer3DGroup.add(badgeGroup);
+
+          // อัปเดตป้ายคำตอบ 3D-Projected ให้สอดคล้อง
+          const tagInner = document.getElementById('tag-3d-answer-inner');
+          tagInner.className = 'glass-strong px-3.5 py-1.5 rounded-2xl text-xs font-bold text-emerald-700 border border-emerald-200 flex items-center gap-1.5 shadow-lg whitespace-nowrap';
+          tagInner.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span><span>✓ คำตอบถูกต้อง: ${cableName}</span>`;
+        } else {
+          // สัญลักษณ์เตือนผิดพลาด 3 มิติเหนือสายบนพื้นผิว AR
+          const errRing = new THREE.Mesh(
+            new THREE.RingGeometry(0.22, 0.27, 40),
+            new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+          );
+          errRing.rotation.x = -Math.PI / 2;
+          errRing.position.y = 0.008;
+          errRing.name = 'ans-floor-ring';
+          answer3DGroup.add(errRing);
+
+          const badgeGroup = new THREE.Group();
+          badgeGroup.position.y = 0.48;
+          badgeGroup.name = 'ans-badge';
+
+          const errTorus = new THREE.Mesh(
+            new THREE.TorusGeometry(0.18, 0.022, 16, 40),
+            new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.5, roughness: 0.25 })
+          );
+          badgeGroup.add(errTorus);
+
+          const xMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfb7185, emissiveIntensity: 0.4 });
+          const bar1 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.035, 0.035), xMat);
+          bar1.rotation.z = Math.PI / 4;
+          const bar2 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.035, 0.035), xMat);
+          bar2.rotation.z = -Math.PI / 4;
+          badgeGroup.add(bar1, bar2);
+
+          answer3DGroup.add(badgeGroup);
+
+          const tagInner = document.getElementById('tag-3d-answer-inner');
+          tagInner.className = 'glass-strong px-3.5 py-1.5 rounded-2xl text-xs font-bold text-rose-600 border border-rose-200 flex items-center gap-1.5 shadow-lg whitespace-nowrap';
+          tagInner.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span>✕ สัญญาณขัดข้อง ลองเปลี่ยนสาย</span>`;
+        }
+      }
+
+      function clearAnswer3D() {
+        answer3DMode = 'none';
+        clearGroup(answer3DGroup);
+        document.getElementById('tag-3d-answer').classList.add('hidden');
+      }
+
+      /**
+       * เริ่มแอนิเมชันแพ็กเก็ตข้อมูล 3 มิติวิ่งตามสายสัญญาณที่พาดอยู่บนพื้นผิว AR
+       */
+      function startPacketTest3D(isCorrect, onComplete) {
+        clearGroup(packetGroup);
+        clearAnswer3D();
+        packetTestState = {
+          active: true,
+          isCorrect,
+          startTime: performance.now(),
+          duration: isCorrect ? 1200 : 920,
+          ambientSuccess: false,
+          onComplete
+        };
+      }
+
+      function stopPacketTest3D() {
+        packetTestState.active = false;
+        packetTestState.ambientSuccess = false;
+        clearGroup(packetGroup);
+      }
+
+      function enableAmbientSuccessPackets3D() {
+        packetTestState.active = false;
+        packetTestState.ambientSuccess = true;
+      }
+
+      /**
+       * อัปเดตตำแหน่งแพ็กเก็ต 3 มิติในแต่ละเฟรม
+       */
+      function updatePackets3D(now) {
+        if (!activeCableCurve) return;
+
+        if (packetTestState.active) {
+          const elapsed = now - packetTestState.startTime;
+          const progress = Math.min(1, elapsed / packetTestState.duration);
+          clearGroup(packetGroup);
+
+          if (packetTestState.isCorrect) {
+            const p1 = activeCableCurve.getPoint(progress);
+            const pkt1 = new THREE.Mesh(
+              new THREE.SphereGeometry(0.048, 16, 16),
+              new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+            );
+            pkt1.position.copy(p1);
+            packetGroup.add(pkt1);
+
+            if (progress > 0.25) {
+              const p2 = activeCableCurve.getPoint(1 - (progress - 0.25) / 0.75);
+              const pkt2 = new THREE.Mesh(
+                new THREE.SphereGeometry(0.044, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0x34d399 })
+              );
+              pkt2.position.copy(p2);
+              packetGroup.add(pkt2);
+            }
+          } else {
+            const stall = 0.5;
+            if (progress < 0.62) {
+              const t = (progress / 0.62) * stall;
+              const p = activeCableCurve.getPoint(t);
+              const pkt = new THREE.Mesh(
+                new THREE.SphereGeometry(0.046, 16, 16),
+                new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+              );
+              pkt.position.copy(p);
+              packetGroup.add(pkt);
+            } else {
+              const failP = (progress - 0.62) / 0.38;
+              const p = activeCableCurve.getPoint(stall);
+              const ring = new THREE.Mesh(
+                new THREE.RingGeometry(0.05 + failP * 0.24, 0.08 + failP * 0.24, 32),
+                new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 1 - failP })
+              );
+              ring.rotation.x = -Math.PI / 2;
+              ring.position.set(p.x, 0.04, p.z);
+              packetGroup.add(ring);
+            }
+          }
+
+          if (progress >= 1) {
+            const cb = packetTestState.onComplete;
+            packetTestState.active = false;
+            clearGroup(packetGroup);
+            if (cb) cb();
+          }
+        } else if (packetTestState.ambientSuccess) {
+          const t = ((now % 1800) / 1800);
+          clearGroup(packetGroup);
+
+          const pFwd = activeCableCurve.getPoint(t);
+          const pktFwd = new THREE.Mesh(
+            new THREE.SphereGeometry(0.04, 14, 14),
+            new THREE.MeshBasicMaterial({ color: 0x10b981 })
+          );
+          pktFwd.position.copy(pFwd);
+          packetGroup.add(pktFwd);
+
+          const pBack = activeCableCurve.getPoint(1 - t);
+          const pktBack = new THREE.Mesh(
+            new THREE.SphereGeometry(0.036, 14, 14),
+            new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+          );
+          pktBack.position.copy(pBack);
+          packetGroup.add(pktBack);
+        }
+      }
+
+      /**
+       * สลับการแสดงผลพื้นผิวระหว่างโหมดกล้อง AR จริง (โปร่งใสเห็นพื้นห้อง+เงาตกกระทบ) กับ Virtual Lab
+       */
+      function setCameraModeVisual(isRealCamera) {
+        if (!virtualFloorMesh || !virtualGridHelper) return;
+        virtualFloorMesh.visible = !isRealCamera;
+        virtualGridHelper.visible = !isRealCamera;
+        shadowCatcher.material.opacity = isRealCamera ? 0.32 : 0.22;
+      }
+
+      /**
+       * แปลงพิกัด 3D ในโลก AR เป็นพิกัด 2D บนหน้าจอเพื่อจัดวางป้ายชื่อและจุดแตะพอร์ต
+       */
+      function projectWorldToScreen(worldVec) {
+        const v = worldVec.clone().project(camera);
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        return {
+          x: (v.x * 0.5 + 0.5) * w,
+          y: (-v.y * 0.5 + 0.5) * h,
+          visible: v.z < 1 && v.z > -1
+        };
+      }
+
+      /**
+       * อัปเดตตำแหน่งป้าย UI ให้ติดตามโมเดล 3 มิติบนพื้นผิว AR ทุกเฟรม
+       */
+      function syncOverlayPositions() {
+        const tagLeft = document.getElementById('tag-device-left');
+        const tagRight = document.getElementById('tag-device-right');
+        const btnPortLeft = document.getElementById('port-left');
+        const btnPortRight = document.getElementById('port-right');
+        const btnUnplug = document.getElementById('btn-unplug-cable');
+        const tagAns = document.getElementById('tag-3d-answer');
+
+        if (!state.arPlaced || state.currentScreen !== 'game') {
+          tagLeft.classList.add('hidden');
+          tagRight.classList.add('hidden');
+          btnPortLeft.classList.add('hidden');
+          btnPortRight.classList.add('hidden');
+          btnUnplug.classList.add('hidden');
+          tagAns.classList.add('hidden');
+          return;
+        }
+
+        const rigPos = rigGroup.position;
+        const leftLabelWorld = new THREE.Vector3(rigPos.x - 1.02, 0.88, rigPos.z);
+        const rightLabelWorld = new THREE.Vector3(rigPos.x + 1.02, 0.88, rigPos.z);
+        const pLeftWorld = portLocalLeft.clone().add(rigPos);
+        const pRightWorld = portLocalRight.clone().add(rigPos);
+
+        const sLeft = projectWorldToScreen(leftLabelWorld);
+        const sRight = projectWorldToScreen(rightLabelWorld);
+        const spLeft = projectWorldToScreen(pLeftWorld);
+        const spRight = projectWorldToScreen(pRightWorld);
+
+        tagLeft.classList.toggle('hidden', !sLeft.visible);
+        tagLeft.style.left = `${sLeft.x}px`;
+        tagLeft.style.top = `${sLeft.y}px`;
+
+        tagRight.classList.toggle('hidden', !sRight.visible);
+        tagRight.style.left = `${sRight.x}px`;
+        tagRight.style.top = `${sRight.y}px`;
+
+        btnPortLeft.classList.toggle('hidden', !spLeft.visible);
+        btnPortLeft.style.left = `${spLeft.x}px`;
+        btnPortLeft.style.top = `${spLeft.y}px`;
+
+        btnPortRight.classList.toggle('hidden', !spRight.visible);
+        btnPortRight.style.left = `${spRight.x}px`;
+        btnPortRight.style.top = `${spRight.y}px`;
+
+        // ปุ่มถอดสายลอยเหนือกลางสาย 3D
+        if (state.connectedCableId && !state.levelSolved && !state.isTesting && activeCableCurve) {
+          const midWorld = activeCableCurve.getPoint(0.5).clone().add(rigPos);
+          midWorld.y += 0.22;
+          const sMid = projectWorldToScreen(midWorld);
+          btnUnplug.classList.toggle('hidden', !sMid.visible);
+          btnUnplug.style.left = `${sMid.x}px`;
+          btnUnplug.style.top = `${sMid.y}px`;
+        } else {
+          btnUnplug.classList.add('hidden');
+        }
+
+        // ป้ายตัวคำตอบ 3D ลอยเหนือประติมากรรมคำตอบ 3D บนพื้นผิว AR
+        if (answer3DMode !== 'none') {
+          const ansWorld = answer3DGroup.position.clone().add(rigPos);
+          ansWorld.y = 0.86;
+          const sAns = projectWorldToScreen(ansWorld);
+          tagAns.classList.toggle('hidden', !sAns.visible);
+          tagAns.style.left = `${sAns.x}px`;
+          tagAns.style.top = `${sAns.y}px`;
+        } else {
+          tagAns.classList.add('hidden');
+        }
+      }
+
+      /**
+       * อัปเดตตำแหน่งมุมกล้อง 3D รอบจุดยึดบนพื้นผิว (Orbit + Gyroscope)
+       */
+      function updateCameraTransform() {
+        camCtrl.yaw += (camCtrl.targetYaw - camCtrl.yaw) * 0.12;
+        camCtrl.pitch += (camCtrl.targetPitch - camCtrl.pitch) * 0.12;
+        camCtrl.distance += (camCtrl.targetDistance - camCtrl.distance) * 0.12;
+
+        const finalYaw = camCtrl.yaw + camCtrl.gyroYawOffset;
+        const finalPitch = Math.max(0.16, Math.min(1.18, camCtrl.pitch + camCtrl.gyroPitchOffset));
+
+        const lookTarget = state.arPlaced
+          ? new THREE.Vector3(rigAnchorPos.x, 0.26, rigAnchorPos.z)
+          : new THREE.Vector3(reticlePos.x, 0.05, reticlePos.z);
+
+        const horiz = Math.cos(finalPitch) * camCtrl.distance;
+        camera.position.set(
+          lookTarget.x + Math.sin(finalYaw) * horiz,
+          Math.max(0.28, lookTarget.y + Math.sin(finalPitch) * camCtrl.distance),
+          lookTarget.z + Math.cos(finalYaw) * horiz
+        );
+        camera.lookAt(lookTarget);
+      }
+
+      /**
+       * หาพิกัดจุดตัดบนพื้นผิว AR (y = 0) จากตำแหน่งเมาส์/นิ้วบนหน้าจอ
+       */
+      function raycastFloorPoint(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hit = new THREE.Vector3();
+        const ok = raycaster.ray.intersectPlane(groundPlane, hit);
+        if (!ok) return null;
+        // จำกัดขอบเขตไม่ให้ไกลเกินสายตา
+        hit.x = Math.max(-2.6, Math.min(2.6, hit.x));
+        hit.z = Math.max(-2.6, Math.min(2.6, hit.z));
+        hit.y = 0;
+        return hit;
+      }
+
+      /**
+       * ผูก Event บนผืนผ้าใบ 3D (แตะพื้นผิวเพื่อวาง, ลากหมุนกล้อง 3D รอบวัตถุ, ซูม)
+       */
+      function setup3DCanvasEvents() {
+        const dom = renderer.domElement;
+
+        dom.addEventListener('pointerdown', (e) => {
+          if (state.currentScreen !== 'game') return;
+          isOrbitDragging = true;
+          pointerDownPos = { x: e.clientX, y: e.clientY };
+          pointerMovedDist = 0;
+        });
+
+        window.addEventListener('pointermove', (e) => {
+          if (state.currentScreen !== 'game') return;
+
+          if (isCableDragging3D && cableDragStartSide) {
+            const hit = raycastFloorPoint(e.clientX, e.clientY);
+            if (hit) {
+              const localPt = hit.clone().sub(rigGroup.position);
+              localPt.y = 0.08;
+              renderDragPreview3D(cableDragStartSide, localPt);
+            }
+            return;
+          }
+
+          if (!isOrbitDragging) {
+            // ในโหมดสแกนพื้นผิว ให้วงแหวน Reticle เลื่อนตามเคอร์เซอร์บนพื้นผิว AR เบาๆ
+            if (!state.arPlaced && e.pointerType === 'mouse') {
+              const hit = raycastFloorPoint(e.clientX, e.clientY);
+              if (hit) {
+                reticlePos.lerp(hit, 0.25);
+                reticleGroup.position.set(reticlePos.x, 0, reticlePos.z);
+              }
+            }
+            return;
+          }
+
+          const dx = e.clientX - pointerDownPos.x;
+          const dy = e.clientY - pointerDownPos.y;
+          pointerMovedDist += Math.hypot(dx, dy);
+          pointerDownPos = { x: e.clientX, y: e.clientY };
+
+          // หมุนมุมกล้องรอบวัตถุที่วางบนพื้นผิว AR
+          camCtrl.targetYaw -= dx * 0.007;
+          camCtrl.targetPitch = Math.max(0.18, Math.min(1.15, camCtrl.targetPitch + dy * 0.0055));
+        });
+
+        window.addEventListener('pointerup', (e) => {
+          if (isCableDragging3D) {
+            clearGroup(dragPreviewGroup);
+            const targetSide = cableDragStartSide === 'left' ? 'right' : 'left';
+            const targetBtn = document.getElementById(targetSide === 'left' ? 'port-left' : 'port-right');
+            const rect = targetBtn.getBoundingClientRect();
+            const dist = Math.hypot(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+
+            if (pointerMovedDist > 12 && dist <= 72) {
+              completePortConnection();
+            } else if (pointerMovedDist <= 12) {
+              handlePortTap(cableDragStartSide);
+            }
+            isCableDragging3D = false;
+            cableDragStartSide = null;
+            return;
+          }
+
+          if (!isOrbitDragging) return;
+          isOrbitDragging = false;
+
+          // หากแตะสั้นๆ บนพื้นผิว AR ในโหมดสแกน -> วางอุปกรณ์ 3D ลงบนตำแหน่งพื้นผิวนั้นทันที
+          if (!state.arPlaced && pointerMovedDist < 10) {
+            const hit = raycastFloorPoint(e.clientX, e.clientY);
+            if (hit) {
+              reticlePos.copy(hit);
+              reticleGroup.position.set(reticlePos.x, 0, reticlePos.z);
+            }
+            confirmPlaceOnSurface();
+          }
+        });
+
+        // ซูมเข้า-ออกด้วยลูกกลิ้งเมาส์
+        dom.addEventListener('wheel', (e) => {
+          if (state.currentScreen !== 'game') return;
+          e.preventDefault();
+          camCtrl.targetDistance = Math.max(2.1, Math.min(5.2, camCtrl.targetDistance + e.deltaY * 0.0025));
+        }, { passive: false });
+      }
+
+      /**
+       * เริ่มลากสาย 3D จากปุ่มพอร์ตฝั่งซ้ายหรือขวา
+       */
+      function beginCableDragFromPort(side, e) {
+        isCableDragging3D = true;
+        cableDragStartSide = side;
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        pointerMovedDist = 0;
+      }
+
+      /**
+       * จัดการเซนเซอร์ Gyroscope ของมือถือเพื่อขยับมุมกล้อง AR ตามการเอียงเครื่องจริง
+       */
+      function handleDeviceOrientation(e) {
+        if (!state.gyroEnabled || e.beta === null || e.alpha === null) return;
+        if (camCtrl.gyroBaseAlpha === null) {
+          camCtrl.gyroBaseAlpha = e.alpha;
+          camCtrl.gyroBaseBeta = e.beta;
+        }
+        let dAlpha = e.alpha - camCtrl.gyroBaseAlpha;
+        if (dAlpha > 180) dAlpha -= 360;
+        if (dAlpha < -180) dAlpha += 360;
+
+        const dBeta = e.beta - camCtrl.gyroBaseBeta;
+        camCtrl.gyroYawOffset = THREE.MathUtils.degToRad(Math.max(-35, Math.min(35, dAlpha * 0.55)));
+        camCtrl.gyroPitchOffset = THREE.MathUtils.degToRad(Math.max(-22, Math.min(24, -dBeta * 0.45)));
+      }
+
+      function resetGyroBaseline() {
+        camCtrl.gyroBaseAlpha = null;
+        camCtrl.gyroBaseBeta = null;
+        camCtrl.gyroYawOffset = 0;
+        camCtrl.gyroPitchOffset = 0;
+      }
+
+      /**
+       * Animation Loop หลักของ Three.js 3D Spatial AR
+       */
+      function startRenderLoop() {
+        function animate(now) {
+          animId = requestAnimationFrame(animate);
+          if (!initialized || state.currentScreen !== 'game') return;
+
+          const t = clock.getElapsedTime();
+
+          // แอนิเมชันวงแหวน Reticle สแกนพื้นผิว AR
+          if (reticleGroup && reticleGroup.visible) {
+            const pulse = 1 + Math.sin(t * 4) * 0.04;
+            reticleGroup.scale.set(pulse, 1, pulse);
+          }
+
+          // แอนิเมชันวางอุปกรณ์ 3D ลงบนพื้นผิวอย่างนุ่มนวล (Spring Drop)
+          if (rigGroup && rigGroup.visible && rigDropProgress < 1) {
+            rigDropProgress = Math.min(1, rigDropProgress + 0.055);
+            const ease = 1 - Math.pow(1 - rigDropProgress, 3);
+            rigGroup.position.y = (1 - ease) * 0.45;
+            rigGroup.scale.setScalar(0.85 + 0.15 * ease);
+          } else if (rigGroup && rigGroup.visible) {
+            rigGroup.position.y = 0;
+            rigGroup.scale.setScalar(1);
+          }
+
+          // แอนิเมชันวงแหวนพอร์ต 3D เรืองแสงเมื่อเลือกสายแล้วรอเสียบ
+          const needPortPulse = Boolean(state.selectedCableId && !state.connectedCableId && !state.levelSolved);
+          [portMarkerLeft, portMarkerRight].forEach((pm) => {
+            if (!pm) return;
+            const halo = pm.getObjectByName('port-halo');
+            if (halo) {
+              halo.visible = needPortPulse;
+              if (needPortPulse) {
+                const s = 1 + Math.sin(t * 5.5) * 0.25;
+                halo.scale.setScalar(s);
+                halo.rotation.z = t * 1.8;
+              }
+            }
+          });
+
+          // แอนิเมชันตัวคำตอบ 3 มิติ (หมุนลอยเบาๆ เหนือสายบนพื้นผิว AR)
+          if (answer3DMode !== 'none' && answer3DGroup) {
+            const badge = answer3DGroup.getObjectByName('ans-badge');
+            if (badge) {
+              badge.rotation.y = t * 1.35;
+              badge.position.y = (answer3DMode === 'success' ? 0.52 : 0.48) + Math.sin(t * 3.2) * 0.04;
+            }
+            const floorRing = answer3DGroup.getObjectByName('ans-floor-ring');
+            if (floorRing) {
+              const s = 1 + Math.sin(t * 4) * 0.06;
+              floorRing.scale.set(s, s, 1);
+            }
+          }
+
+          updatePackets3D(now);
+          updateCameraTransform();
+          renderer.render(scene, camera);
+          syncOverlayPositions();
+        }
+        animId = requestAnimationFrame(animate);
+      }
+
+      function onResize() {
+        if (!initialized || !container) return;
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        if (w === 0 || h === 0) return;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      }
+
+      return {
+        init,
+        loadLevelDevices,
+        placeOnCurrentReticle,
+        startPlacementMode,
+        setDeviceLEDs,
+        renderConnectedCable3D,
+        showAnswer3D,
+        clearAnswer3D,
+        startPacketTest3D,
+        stopPacketTest3D,
+        enableAmbientSuccessPackets3D,
+        setCameraModeVisual,
+        beginCableDragFromPort,
+        handleDeviceOrientation,
+        resetGyroBaseline,
+        onResize
+      };
+    })();
+
+    /* ========================================================================
+       5. UI HELPER: Toast Notification & Audio Icons
+       ======================================================================== */
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const dotColor = type === 'success' ? 'bg-emerald-500' : type === 'warn' ? 'bg-amber-500' : 'bg-sky-500';
+      el.className = 'glass-strong px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium text-slate-700 flex items-center gap-2.5 animate-pop pointer-events-auto';
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span><span>${message}</span>`;
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 320);
+      }, 3200);
+    }
+
+    function updateAudioIcons() {
+      const muted = SoundEngine.getMuted();
+      const svg = muted
+        ? `<svg class="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+             <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+             <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+           </svg>`
+        : `<svg class="w-5 h-5 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+             <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+           </svg>`;
+
+      document.querySelectorAll('.audio-toggle-btn').forEach(btn => {
+        btn.innerHTML = svg;
+      });
+    }
+
+    function toggleAudioMute() {
+      const muted = SoundEngine.toggleMute();
+      updateAudioIcons();
+      showToast(muted ? 'ปิดเสียงเอฟเฟกต์แล้ว' : 'เปิดเสียงเอฟเฟกต์แล้ว', 'info');
+    }
+
+    /* ========================================================================
+       6. CAMERA, GYROSCOPE & VIRTUAL LAB MANAGER (WebRTC getUserMedia + Fallback)
+       ======================================================================== */
+    function updateCameraToggleUI() {
+      const iconEl = document.getElementById('camera-mode-icon');
+      const labelEl = document.getElementById('camera-mode-label');
+      const videoEl = document.getElementById('ar-camera-video');
+      const photoEl = document.getElementById('ar-photo-bg');
+      const labEl = document.getElementById('virtual-lab-bg');
+
+      // หากเปิดกล้อง AR สด หรือใช้ภาพถ่ายพื้นผิวจริง ให้ซ่อนพื้นหลังสตูดิโอ 3D เพื่อแสดงเงาตกกระทบบนภาพจริง
+      AR3D.setCameraModeVisual(state.cameraActive || state.photoBgActive);
+
+      if (state.cameraActive) {
+        videoEl.classList.remove('hidden');
+        photoEl.classList.add('hidden');
+        labEl.classList.add('hidden');
+        labelEl.textContent = 'กล้อง AR';
+        iconEl.innerHTML = `
+          <svg class="w-4 h-4 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        `;
+      } else if (state.photoBgActive) {
+        videoEl.classList.add('hidden');
+        photoEl.classList.remove('hidden');
+        labEl.classList.add('hidden');
+        labelEl.textContent = 'Photo AR';
+        iconEl.innerHTML = `
+          <svg class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+        `;
+      } else {
+        videoEl.classList.add('hidden');
+        photoEl.classList.add('hidden');
+        labEl.classList.remove('hidden');
+        labelEl.textContent = 'โหมดจำลอง';
+        iconEl.innerHTML = `
+          <svg class="w-4 h-4 text-sky-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+          </svg>
+        `;
+      }
+    }
+
+    /**
+     * วินิจฉัยสาเหตุที่เปิดกล้องไม่ได้บน iPadOS Safari เพื่อให้คำแนะนำได้ตรงจุด
+     */
+    function diagnoseCameraError(err) {
+      const inIframe = window.self !== window.top;
+      if (!window.isSecureContext) {
+        return 'สาเหตุ: Safari ไม่อนุญาตให้เปิดกล้องหากไม่ได้เปิดผ่าน HTTPS (ห้ามเปิดจากไฟล์ .html ในเครื่องโดยตรง)';
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        return inIframe
+          ? 'สาเหตุ: กรอบ Preview (iframe) บน iPad Safari ปิดกั้นสิทธิ์เข้าถึงกล้องสด กรุณาใช้ปุ่ม "ถ่ายภาพโต๊ะ/พื้นจริง" หรือเปิดผ่านเว็บ HTTPS โดยตรง'
+          : 'สาเหตุ: Safari บน iPadOS ไม่เปิดใช้งาน WebRTC MediaDevices ในหน้านี้ (ตรวจสอบการเปิดผ่าน HTTPS)';
+      }
+      const name = err && err.name ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+        return inIframe
+          ? 'สาเหตุ: ถูกปฏิเสธสิทธิ์กล้อง หรือกรอบแสดงผล (iframe) บน iPad Safari ไม่อนุญาตให้ใช้กล้องสด'
+          : 'สาเหตุ: Safari ยังไม่ได้อนุญาตสิทธิ์กล้อง กรุณาแตะไอคอน กข ที่แถบ URL → การตั้งค่าเว็บไซต์ → กล้อง → อนุญาต';
+      }
+      if (name === 'NotReadableError' || name === 'TrackStartError') {
+        return 'สาเหตุ: กล้องกำลังถูกใช้งานโดยแอปอื่นหรือแท็บอื่นบน iPad กรุณาปิดแท็บอื่นแล้วลองใหม่';
+      }
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        return 'สาเหตุ: ไม่พบอุปกรณ์กล้องในเครื่องนี้';
+      }
+      return `สาเหตุ: ไม่สามารถเริ่มสตรีมวิดีโอได้ (${name || 'Unknown Error'})`;
+    }
+
+    function openCameraHelpModal(reasonText) {
+      const el = document.getElementById('camera-error-reason');
+      if (el && reasonText) el.textContent = reasonText;
+      document.getElementById('modal-camera-help').classList.remove('hidden');
+    }
+
+    function closeCameraHelpModal() {
+      SoundEngine.playTap();
+      document.getElementById('modal-camera-help').classList.add('hidden');
+    }
+
+    async function retryCameraFromHelp() {
+      SoundEngine.playTap();
+      document.getElementById('modal-camera-help').classList.add('hidden');
+      await enableCameraMode(false);
+    }
+
+    function triggerPhotoARCapture() {
+      SoundEngine.playTap();
+      document.getElementById('modal-camera-help').classList.add('hidden');
+      const input = document.getElementById('photo-ar-input');
+      input.value = '';
+      input.click();
+    }
+
+    function handlePhotoARSelected(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      stopCameraStream();
+      if (state.photoBgUrl) {
+        URL.revokeObjectURL(state.photoBgUrl);
+      }
+      state.photoBgUrl = URL.createObjectURL(file);
+      const photoEl = document.getElementById('ar-photo-bg');
+      photoEl.src = state.photoBgUrl;
+      state.photoBgActive = true;
+      updateCameraToggleUI();
+      showToast('นำเข้าภาพพื้นผิวจริงแล้ว! วางอุปกรณ์ 3D ลงบนพื้นผิวได้เลย', 'success');
+    }
+
+    function clearPhotoAR(updateUI = true) {
+      state.photoBgActive = false;
+      const photoEl = document.getElementById('ar-photo-bg');
+      if (photoEl) photoEl.removeAttribute('src');
+      if (state.photoBgUrl) {
+        URL.revokeObjectURL(state.photoBgUrl);
+        state.photoBgUrl = null;
+      }
+      if (updateUI) updateCameraToggleUI();
+    }
+
+    async function enableCameraMode(silentFallback = false) {
+      const videoEl = document.getElementById('ar-camera-video');
+
+      if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        state.cameraActive = false;
+        updateCameraToggleUI();
+        const reason = diagnoseCameraError(null);
+        if (!silentFallback) {
+          openCameraHelpModal(reason);
+        } else {
+          showToast('Safari บล็อกกล้องสดในโหมดนี้ — แตะปุ่มกล้องด้านบนเพื่อดูวิธีแก้หรือใช้ Photo AR', 'warn');
+        }
+        return false;
+      }
+
+      try {
+        // ปิดสตรีมเดิมก่อนเสมอเพื่อป้องกัน Safari บน iPadOS ล็อกฮาร์ดแวร์กล้อง
+        if (state.mediaStream) {
+          state.mediaStream.getTracks().forEach(track => track.stop());
+          state.mediaStream = null;
+        }
+
+        // พยายามเปิดกล้องหลังก่อน (สำหรับ AR บน iPad/มือถือ) หากติดข้อจำกัดค่อยเปิดกล้องมาตรฐาน
+        let stream = null;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+          });
+        } catch (envErr) {
+          if (envErr && envErr.name !== 'NotAllowedError' && envErr.name !== 'SecurityError') {
+            stream = await navigator.mediaDevices.getUserMedia({
+              video: true,
+              audio: false
+            });
+          } else {
+            throw envErr;
+          }
+        }
+
+        state.mediaStream = stream;
+        clearPhotoAR(false);
+
+        // ตั้งค่าคุณสมบัติที่จำเป็นสำหรับ iPadOS Safari และแสดง <video> ก่อนเรียก play()
+        videoEl.muted = true;
+        videoEl.playsInline = true;
+        videoEl.setAttribute('playsinline', '');
+        videoEl.setAttribute('webkit-playsinline', '');
+        videoEl.srcObject = stream;
+        videoEl.classList.remove('hidden');
+        document.getElementById('virtual-lab-bg').classList.add('hidden');
+
+        await new Promise((resolve) => {
+          if (videoEl.readyState >= 1) return resolve();
+          videoEl.onloadedmetadata = () => resolve();
+          setTimeout(resolve, 1200);
+        });
+        await videoEl.play();
+
+        state.cameraActive = true;
+        updateCameraToggleUI();
+        showToast('เปิดกล้อง AR เรียบร้อยแล้ว', 'success');
+        return true;
+      } catch (err) {
+        console.warn('Camera permission denied or unavailable:', err);
+        stopCameraStream();
+        const reason = diagnoseCameraError(err);
+        if (!silentFallback) {
+          openCameraHelpModal(reason);
+        } else {
+          showToast('ไม่สามารถเปิดกล้องบน Safari — แตะปุ่ม "โหมดจำลอง" ด้านบนเพื่อดูวิธีแก้ไข', 'info');
+        }
+        return false;
+      }
+    }
+
+    function stopCameraStream() {
+      if (state.mediaStream) {
+        state.mediaStream.getTracks().forEach(track => track.stop());
+        state.mediaStream = null;
+      }
+      const videoEl = document.getElementById('ar-camera-video');
+      if (videoEl) {
+        videoEl.pause();
+        videoEl.srcObject = null;
+      }
+      state.cameraActive = false;
+      updateCameraToggleUI();
+    }
+
+    async function toggleCameraMode() {
+      SoundEngine.playTap();
+      if (state.cameraActive) {
+        stopCameraStream();
+        showToast('สลับเป็นโหมดจำลองพื้นหลัง 3 มิติ (Virtual Lab)', 'info');
+      } else if (state.photoBgActive) {
+        clearPhotoAR(true);
+        showToast('สลับเป็นโหมดจำลองพื้นหลัง 3 มิติ (Virtual Lab)', 'info');
+      } else {
+        await enableCameraMode(false);
+      }
+    }
+
+    async function toggleGyroTracking() {
+      SoundEngine.playTap();
+      const labelEl = document.getElementById('gyro-status-label');
+      const btnEl = document.getElementById('btn-toggle-gyro');
+
+      if (state.gyroEnabled) {
+        state.gyroEnabled = false;
+        AR3D.resetGyroBaseline();
+        window.removeEventListener('deviceorientation', AR3D.handleDeviceOrientation);
+        btnEl.classList.remove('ring-2', 'ring-sky-400', 'bg-sky-50');
+        labelEl.textContent = '3D Gyro';
+        showToast('ปิดการหมุนกล้องตามไจโรสโคปแล้ว', 'info');
+        return;
+      }
+
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const res = await DeviceOrientationEvent.requestPermission();
+          if (res !== 'granted') {
+            showToast('ไม่ได้รับอนุญาตใช้เซนเซอร์ Gyroscope — สามารถลากนิ้วหมุนมุมกล้อง 3D ได้', 'warn');
+            return;
+          }
+        }
+        state.gyroEnabled = true;
+        AR3D.resetGyroBaseline();
+        window.addEventListener('deviceorientation', AR3D.handleDeviceOrientation);
+        btnEl.classList.add('ring-2', 'ring-sky-400', 'bg-sky-50');
+        labelEl.textContent = 'Gyro ON';
+        showToast('เปิดโหมด Gyroscope AR แล้ว ลองเอียงเครื่องเพื่อดูวัตถุ 3D บนพื้นผิว', 'success');
+      } catch (err) {
+        showToast('อุปกรณ์นี้ไม่รองรับ Gyroscope — สามารถลากเมาส์/นิ้วเพื่อหมุนดู 3D ได้', 'info');
+      }
+    }
+
+    /* ========================================================================
+       7. SCREEN NAVIGATION, AR SURFACE PLACEMENT & LESSON MODAL
+       ======================================================================== */
+    function updatePlacementUI() {
+      const placeBar = document.getElementById('ar-placement-bar');
+      const repositionBtn = document.getElementById('btn-reposition-ar');
+      const bottomDock = document.getElementById('game-bottom-dock');
+
+      if (state.arPlaced) {
+        placeBar.classList.add('hidden');
+        repositionBtn.classList.remove('hidden');
+        bottomDock.classList.remove('opacity-40', 'pointer-events-none');
+      } else {
+        placeBar.classList.remove('hidden');
+        repositionBtn.classList.add('hidden');
+        bottomDock.classList.add('opacity-40', 'pointer-events-none');
+      }
+      updateGuidePill();
+    }
+
+    function confirmPlaceOnSurface() {
+      SoundEngine.playCableSnap();
+      AR3D.placeOnCurrentReticle();
+      showToast('วางอุปกรณ์ 3D บนพื้นผิว AR แล้ว! ลากนิ้วเพื่อหมุนดูรอบทิศทางได้', 'success');
+    }
+
+    function enterPlacementMode() {
+      if (state.isTesting) return;
+      SoundEngine.playTap();
+      AR3D.startPlacementMode();
+      showToast('เล็งและแตะบนพื้นผิวเพื่อย้ายตำแหน่งอุปกรณ์ 3D', 'info');
+    }
+
+    function showScreen(screenName) {
+      state.currentScreen = screenName;
+      document.getElementById('screen-home').classList.toggle('hidden', screenName !== 'home');
+      document.getElementById('screen-game').classList.toggle('hidden', screenName !== 'game');
+      document.getElementById('screen-summary').classList.toggle('hidden', screenName !== 'summary');
+
+      if (screenName !== 'game') {
+        AR3D.stopPacketTest3D();
+      } else {
+        requestAnimationFrame(() => {
+          AR3D.init();
+          AR3D.onResize();
+        });
+      }
+    }
+
+    async function startARGame() {
+      SoundEngine.playTap();
+      state.levelIndex = 0;
+      state.score = 0;
+      state.levelResults = [];
+      state.arPlaced = false;
+      showScreen('game');
+      AR3D.init();
+      loadLevel(0);
+      AR3D.startPlacementMode();
+      // พยายามเปิดกล้อง AR อัตโนมัติ พร้อม Fallback สู่ Virtual Lab อย่างนุ่มนวล
+      await enableCameraMode(true);
+    }
+
+    function returnHome() {
+      SoundEngine.playTap();
+      stopCameraStream();
+      showScreen('home');
+    }
+
+    function restartGame() {
+      SoundEngine.playTap();
+      state.levelIndex = 0;
+      state.score = 0;
+      state.levelResults = [];
+      showScreen('game');
+      AR3D.init();
+      loadLevel(0);
+      if (!state.arPlaced) {
+        AR3D.startPlacementMode();
+      }
+    }
+
+    function openLessonsModal() {
+      SoundEngine.playTap();
+      document.getElementById('modal-lessons').classList.remove('hidden');
+    }
+
+    function closeLessonsModal() {
+      SoundEngine.playTap();
+      document.getElementById('modal-lessons').classList.add('hidden');
+    }
+
+    /* ========================================================================
+       8. CABLE TRAY & LEVEL SETUP
+       ======================================================================== */
+    function renderCableTray() {
+      const tray = document.getElementById('cable-tray');
+      tray.innerHTML = CABLES.map(cable => {
+        const isSelected = state.selectedCableId === cable.id;
+        const isConnected = state.connectedCableId === cable.id;
+        return `
+          <button type="button" onclick="selectCable('${cable.id}')"
+            class="relative rounded-2xl p-2 sm:p-2.5 flex flex-col items-center justify-center text-center transition-all duration-200 border ${
+              isSelected
+                ? 'bg-sky-50/95 border-sky-400 shadow-sm ring-2 ring-sky-400/25 -translate-y-0.5'
+                : 'bg-white/75 border-slate-200/80 hover:bg-white hover:border-slate-300'
+            }">
+            ${isConnected ? `<span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-500"></span>` : ''}
+            ${getCableMiniSVG(cable)}
+            <div class="text-[11px] sm:text-xs font-semibold text-slate-800 mt-1 leading-tight">${cable.shortName}</div>
+            <div class="text-[9px] sm:text-[10px] text-slate-500 leading-tight mt-0.5 hidden sm:block">${cable.subLabel}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function loadLevel(index) {
+      AR3D.stopPacketTest3D();
+      AR3D.clearAnswer3D();
+      const level = LEVELS[index];
+      state.levelIndex = index;
+      state.attemptsCurrentLevel = 0;
+      state.selectedCableId = null;
+      state.connectedCableId = null;
+      state.firstPortTapped = null;
+      state.isTesting = false;
+      state.levelSolved = false;
+
+      // อัปเดต HUD ด้านบน
+      document.getElementById('hud-level-badge').textContent = `ด่าน ${index + 1}/${LEVELS.length}`;
+      document.getElementById('hud-score').textContent = state.score;
+      document.getElementById('mission-number-icon').textContent = level.id;
+      document.getElementById('mission-tag').textContent = level.tag;
+      document.getElementById('mission-text').textContent = level.mission;
+      document.getElementById('ar-env-text').textContent = level.envText;
+
+      // อัปเดตป้ายชื่ออุปกรณ์ฝั่งซ้ายและฝั่งขวา
+      document.getElementById('device-left-name').textContent = level.leftDevice.name;
+      document.getElementById('device-left-sub').textContent = level.leftDevice.sub;
+      document.getElementById('device-right-name').textContent = level.rightDevice.name;
+      document.getElementById('device-right-sub').textContent = level.rightDevice.sub;
+
+      // โหลดโมเดลอุปกรณ์ 3 มิติลงบนพื้นผิว AR
+      AR3D.loadLevelDevices(level);
+
+      // รีเซ็ตไฟ LED และ UI
+      setDeviceLEDs('idle');
+      hideFeedbackBanner();
+      document.getElementById('test-action-bar').classList.remove('hidden');
+      document.getElementById('btn-test-connection').disabled = true;
+      document.getElementById('btn-unplug-cable').classList.add('hidden');
+
+      updatePlacementUI();
+      updatePortVisuals();
+      updateGuidePill();
+      renderCableTray();
+    }
+
+    function setDeviceLEDs(mode) {
+      AR3D.setDeviceLEDs(mode);
+      const left = document.getElementById('led-left');
+      const right = document.getElementById('led-right');
+      const map = {
+        idle: 'bg-slate-300',
+        connected: 'bg-sky-400 shadow-[0_0_8px_rgba(56,189,248,0.8)]',
+        testing: 'bg-amber-400 animate-pulse shadow-[0_0_8px_rgba(251,191,36,0.9)]',
+        success: 'bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.9)]',
+        error: 'bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.85)]'
+      };
+      const cls = `w-2 h-2 rounded-full transition-all duration-300 ${map[mode] || map.idle}`;
+      left.className = cls;
+      right.className = cls;
+    }
+
+    function updateGuidePill() {
+      const pill = document.getElementById('stage-guide-pill');
+      const dot = document.getElementById('guide-dot');
+      const text = document.getElementById('guide-text');
+
+      if (state.levelSolved) {
+        pill.classList.add('opacity-0');
+        return;
+      }
+      pill.classList.remove('opacity-0');
+
+      if (!state.arPlaced) {
+        dot.className = 'w-2 h-2 rounded-full bg-sky-500 animate-ping';
+        text.textContent = 'เล็งกล้องไปที่พื้นหรือโต๊ะ แล้วแตะเพื่อวางอุปกรณ์ 3D';
+      } else if (!state.selectedCableId && !state.connectedCableId) {
+        dot.className = 'w-2 h-2 rounded-full bg-sky-500';
+        text.textContent = '1. เลือกชนิดสายสัญญาณจากแถบด้านล่าง';
+      } else if (state.selectedCableId && !state.connectedCableId) {
+        const cable = CABLES.find(c => c.id === state.selectedCableId);
+        dot.className = 'w-2 h-2 rounded-full bg-blue-600 animate-ping';
+        if (state.firstPortTapped) {
+          const targetLabel = state.firstPortTapped === 'left' ? 'พอร์ตขวา (PORT B)' : 'พอร์ตซ้าย (PORT A)';
+          text.textContent = `แตะที่ ${targetLabel} เพื่อวางสาย 3D (${cable.shortName})`;
+        } else {
+          text.textContent = `2. แตะหรือลากเชื่อมต่อพอร์ต 3D ทั้งสองฝั่ง (${cable.shortName})`;
+        }
+      } else if (state.connectedCableId) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        text.textContent = '3. เชื่อมสาย 3D บนพื้นผิวแล้ว! กดปุ่ม "ทดสอบสัญญาณ"';
+      }
+    }
+
+    function updatePortVisuals() {
+      const portLeft = document.getElementById('port-left');
+      const portRight = document.getElementById('port-right');
+      const needConnect = Boolean(state.selectedCableId && !state.connectedCableId && !state.levelSolved);
+
+      [
+        { el: portLeft, side: 'left' },
+        { el: portRight, side: 'right' }
+      ].forEach(({ el, side }) => {
+        const inner = el.querySelector('.port-inner');
+        el.classList.remove('port-halo', 'port-halo-active', 'border-sky-500', 'border-emerald-500', 'border-slate-300');
+
+        if (state.connectedCableId) {
+          const cable = CABLES.find(c => c.id === state.connectedCableId);
+          el.classList.add('border-sky-500');
+          inner.style.backgroundColor = cable ? cable.color : '#0EA5E9';
+        } else if (needConnect) {
+          el.classList.add('border-sky-500', 'port-halo');
+          if (state.firstPortTapped === side) {
+            el.classList.add('port-halo-active');
+            inner.style.backgroundColor = '#2563EB';
+          } else {
+            inner.style.backgroundColor = '#38BDF8';
+          }
+        } else {
+          el.classList.add('border-slate-300');
+          inner.style.backgroundColor = '#E2E8F0';
+        }
+      });
+    }
+
+    /* ========================================================================
+       9. INTERACTIVE 3D CABLE SELECTION, TAP-TO-CONNECT & DRAG-TO-CONNECT
+       ======================================================================== */
+    function selectCable(cableId) {
+      if (state.isTesting || state.levelSolved || !state.arPlaced) return;
+
+      state.selectedCableId = cableId;
+      state.firstPortTapped = null;
+
+      // หากเสียบสาย 3D ค้างไว้แล้วและผู้เล่นเลือกสายใหม่ ให้สลับสาย 3D บนพื้นผิวทันทีพร้อมเสียง Snap
+      if (state.connectedCableId) {
+        if (state.connectedCableId !== cableId) {
+          state.connectedCableId = cableId;
+          SoundEngine.playCableSnap();
+          hideFeedbackBanner();
+          AR3D.clearAnswer3D();
+          setDeviceLEDs('connected');
+          renderConnectedCable();
+        } else {
+          SoundEngine.playTap();
+        }
+      } else {
+        SoundEngine.playTap();
+      }
+
+      renderCableTray();
+      updatePortVisuals();
+      updateGuidePill();
+    }
+
+    function unplugCable() {
+      if (state.isTesting || state.levelSolved) return;
+      SoundEngine.playTap();
+      state.connectedCableId = null;
+      state.firstPortTapped = null;
+      AR3D.renderConnectedCable3D(null);
+      AR3D.stopPacketTest3D();
+      AR3D.clearAnswer3D();
+      document.getElementById('btn-unplug-cable').classList.add('hidden');
+      document.getElementById('btn-test-connection').disabled = true;
+      setDeviceLEDs('idle');
+      hideFeedbackBanner();
+      renderCableTray();
+      updatePortVisuals();
+      updateGuidePill();
+    }
+
+    function renderConnectedCable() {
+      AR3D.renderConnectedCable3D(state.connectedCableId);
+      const cable = CABLES.find(c => c.id === state.connectedCableId);
+      if (cable && !state.levelSolved) {
+        document.getElementById('connected-cable-badge-name').textContent = `${cable.shortName} • ถอดสาย`;
+      }
+    }
+
+    function completePortConnection() {
+      if (!state.selectedCableId) return;
+      state.connectedCableId = state.selectedCableId;
+      state.firstPortTapped = null;
+
+      SoundEngine.playCableSnap();
+      AR3D.clearAnswer3D();
+      setDeviceLEDs('connected');
+      document.getElementById('btn-test-connection').disabled = false;
+      hideFeedbackBanner();
+      renderConnectedCable();
+      renderCableTray();
+      updatePortVisuals();
+      updateGuidePill();
+    }
+
+    function handlePortTap(side) {
+      if (!state.firstPortTapped) {
+        state.firstPortTapped = side;
+        SoundEngine.playTap();
+        updatePortVisuals();
+        updateGuidePill();
+      } else if (state.firstPortTapped !== side) {
+        completePortConnection();
+      } else {
+        state.firstPortTapped = null;
+        SoundEngine.playTap();
+        updatePortVisuals();
+        updateGuidePill();
+      }
+    }
+
+    /**
+     * ผูก Event สำหรับการแตะและลากเชื่อมต่อพอร์ต 3 มิติ (รองรับทั้ง Mouse และ Touch)
+     */
+    function setupPortInteractions() {
+      const portLeft = document.getElementById('port-left');
+      const portRight = document.getElementById('port-right');
+
+      function onPortPointerDown(side, e) {
+        if (state.isTesting || state.levelSolved || !state.arPlaced) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        if (!state.selectedCableId) {
+          SoundEngine.playTap();
+          showToast('กรุณาเลือกชนิดสายสัญญาณจากแถบด้านล่างก่อนครับ', 'info');
+          return;
+        }
+        if (state.connectedCableId) return;
+
+        AR3D.beginCableDragFromPort(side, e);
+      }
+
+      portLeft.addEventListener('pointerdown', (e) => onPortPointerDown('left', e));
+      portRight.addEventListener('pointerdown', (e) => onPortPointerDown('right', e));
+    }
+
+    /* ========================================================================
+       10. TEST CONNECTION & 3D DATA PACKET + 3D ANSWER ENGINE
+       ======================================================================== */
+    function testConnection() {
+      if (!state.connectedCableId || state.isTesting || state.levelSolved) return;
+
+      SoundEngine.playTap();
+      state.isTesting = true;
+      state.attemptsCurrentLevel += 1;
+
+      const level = LEVELS[state.levelIndex];
+      const isCorrect = state.connectedCableId === level.answer;
+      const testBtn = document.getElementById('btn-test-connection');
+      const testText = document.getElementById('btn-test-text');
+
+      testBtn.disabled = true;
+      testText.textContent = 'กำลังส่งแพ็กเก็ต 3D ทดสอบ...';
+      document.getElementById('btn-unplug-cable').classList.add('hidden');
+      setDeviceLEDs('testing');
+      hideFeedbackBanner();
+
+      AR3D.startPacketTest3D(isCorrect, () => {
+        state.isTesting = false;
+        testText.textContent = 'ทดสอบสัญญาณ (Test Connection)';
+
+        if (isCorrect) {
+          AR3D.enableAmbientSuccessPackets3D();
+          handleCorrectAnswer(level);
+        } else {
+          handleWrongAnswer(level);
+        }
+      });
+    }
+
+    function handleCorrectAnswer(level) {
+      state.levelSolved = true;
+      SoundEngine.playSuccessChime();
+      setDeviceLEDs('success');
+
+      const cableObj = CABLES.find(c => c.id === level.answer);
+      // แสดงประติมากรรมคำตอบ 3 มิติเรืองแสงลอยเหนือสายสัญญาณบนพื้นผิว AR
+      AR3D.showAnswer3D(true, cableObj.fullName);
+
+      // คำนวณคะแนน (ตอบถูกครั้งแรกได้เต็ม 25, ครั้งที่ 2 ได้ 20, ครั้งที่ 3+ ได้ 15)
+      const earned = state.attemptsCurrentLevel === 1 ? 25 : state.attemptsCurrentLevel === 2 ? 20 : 15;
+      state.score += earned;
+      state.levelResults.push({
+        levelId: level.id,
+        mission: level.mission,
+        cableName: cableObj.fullName,
+        attempts: state.attemptsCurrentLevel,
+        earned
+      });
+
+      document.getElementById('hud-score').textContent = state.score;
+      document.getElementById('test-action-bar').classList.add('hidden');
+      updateGuidePill();
+
+      const isLastLevel = state.levelIndex >= LEVELS.length - 1;
+      showFeedbackBanner({
+        type: 'success',
+        title: `เชื่อมต่อสำเร็จ! (+${earned} คะแนน)`,
+        message: level.successText,
+        actionHTML: isLastLevel
+          ? `<button type="button" onclick="showSummaryScreen()" class="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap">ดูสรุปผลคะแนน →</button>`
+          : `<button type="button" onclick="nextLevel()" class="btn-primary px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap">ด่านถัดไป →</button>`
+      });
+    }
+
+    function handleWrongAnswer(level) {
+      SoundEngine.playSoftError();
+      setDeviceLEDs('error');
+      const selectedCable = CABLES.find(c => c.id === state.connectedCableId);
+      // แสดงสัญลักษณ์แจ้งเตือน 3 มิติเหนือสายบนพื้นผิว AR
+      AR3D.showAnswer3D(false, selectedCable ? selectedCable.shortName : '');
+      document.getElementById('btn-test-connection').disabled = false;
+
+      showFeedbackBanner({
+        type: 'error',
+        title: 'สัญญาณไม่สามารถเชื่อมต่อได้',
+        message: `คำใบ้: ${level.hintText}`,
+        actionHTML: `<button type="button" onclick="unplugCable()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors">เปลี่ยนสายใหม่</button>`
+      });
+    }
+
+    function showFeedbackBanner({ type, title, message, actionHTML }) {
+      const banner = document.getElementById('feedback-banner');
+      const icon = document.getElementById('feedback-icon');
+      const titleEl = document.getElementById('feedback-title');
+      const msgEl = document.getElementById('feedback-message');
+      const actionsEl = document.getElementById('feedback-actions');
+
+      banner.classList.remove('hidden', 'border-emerald-200', 'border-rose-200');
+      if (type === 'success') {
+        banner.classList.add('border-emerald-200');
+        icon.className = 'w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0';
+        icon.innerHTML = `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>`;
+        titleEl.className = 'text-sm font-bold text-emerald-700 leading-snug';
+      } else {
+        banner.classList.add('border-rose-200');
+        icon.className = 'w-9 h-9 rounded-xl bg-rose-50 text-rose-500 flex items-center justify-center shrink-0';
+        icon.innerHTML = `<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>`;
+        titleEl.className = 'text-sm font-bold text-rose-600 leading-snug';
+      }
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      actionsEl.innerHTML = actionHTML || '';
+    }
+
+    function hideFeedbackBanner() {
+      document.getElementById('feedback-banner').classList.add('hidden');
+    }
+
+    function nextLevel() {
+      SoundEngine.playTap();
+      if (state.levelIndex + 1 < LEVELS.length) {
+        loadLevel(state.levelIndex + 1);
+      } else {
+        showSummaryScreen();
+      }
+    }
+
+    /* ========================================================================
+       11. SUMMARY SCREEN (หน้าสรุปผลคะแนนและระดับความเชี่ยวชาญ)
+       ======================================================================== */
+    function showSummaryScreen() {
+      SoundEngine.playSuccessChime();
+      stopCameraStream();
+      showScreen('summary');
+
+      const firstTryCount = state.levelResults.filter(r => r.attempts === 1).length;
+      document.getElementById('summary-score').textContent = state.score;
+      document.getElementById('summary-first-try').textContent = firstTryCount;
+
+      let rankText = 'ระดับความเชี่ยวชาญ: ช่างเทคนิคเครือข่ายฝึกหัด';
+      if (state.score >= 95) {
+        rankText = 'ระดับความเชี่ยวชาญ: วิศวกรเครือข่ายระดับสูง (Network Master)';
+      } else if (state.score >= 80) {
+        rankText = 'ระดับความเชี่ยวชาญ: ผู้เชี่ยวชาญระบบสายสัญญาณ (Cabling Specialist)';
+      }
+      document.getElementById('summary-rank-badge').textContent = rankText;
+
+      const listEl = document.getElementById('summary-level-list');
+      listEl.innerHTML = state.levelResults.map(res => `
+        <div class="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/80 border border-slate-100">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 font-bold text-xs flex items-center justify-center shrink-0">${res.levelId}</span>
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-slate-800 truncate">${res.cableName}</div>
+              <div class="text-[11px] text-slate-500">ทดลอง ${res.attempts} ครั้ง</div>
+            </div>
+          </div>
+          <span class="text-xs font-bold text-blue-600 shrink-0">+${res.earned}</span>
+        </div>
+      `).join('');
+    }
+
+    /* ========================================================================
+       12. INITIALIZATION & RESPONSIVE RESIZE HANDLER
+       ======================================================================== */
+    window.addEventListener('resize', () => {
+      AR3D.onResize();
+    });
+
+    window.addEventListener('load', () => {
+      updateAudioIcons();
+      updateCameraToggleUI();
+      setupPortInteractions();
+      renderCableTray();
+      const photoInput = document.getElementById('photo-ar-input');
+      if (photoInput) {
+        photoInput.addEventListener('change', handlePhotoARSelected);
+      }
+    });
+  </script>
+</body>
+</html>
